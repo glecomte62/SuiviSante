@@ -2,13 +2,14 @@ import SwiftData
 import SwiftUI
 
 enum SidebarItem: Hashable {
-    case dashboard, labs, treatments, measures, agenda, practitioners
+    case dashboard, labs, vaccinations, treatments, measures, agenda, practitioners
     case category(String)
 
     var title: String {
         switch self {
         case .dashboard: "Tableau de bord"
         case .labs: "Analyses"
+        case .vaccinations: "Vaccinations"
         case .treatments: "Traitements"
         case .measures: "Mesures"
         case .agenda: "Rendez-vous & rappels"
@@ -21,6 +22,7 @@ enum SidebarItem: Hashable {
         switch self {
         case .dashboard: "square.grid.2x2.fill"
         case .labs: "chart.xyaxis.line"
+        case .vaccinations: "syringe.fill"
         case .treatments: "pills.fill"
         case .measures: "scalemass.fill"
         case .agenda: "calendar"
@@ -33,6 +35,7 @@ enum SidebarItem: Hashable {
         switch self {
         case .dashboard: .blue
         case .labs: .red
+        case .vaccinations: .green
         case .treatments: .teal
         case .measures: .orange
         case .agenda: .purple
@@ -57,6 +60,7 @@ struct MainView: View {
             switch selection ?? .dashboard {
             case .dashboard: DashboardView(selection: $selection)
             case .labs: LabsView()
+            case .vaccinations: VaccinationsView()
             case .treatments: TreatmentsView()
             case .measures: MeasuresView()
             case .agenda: AgendaView()
@@ -87,7 +91,7 @@ struct SidebarView: View {
     @State private var styleEditing: String?
     @State private var errorMessage: String?
 
-    private let mainItems: [SidebarItem] = [.dashboard, .labs, .treatments, .measures, .agenda, .practitioners]
+    private let mainItems: [SidebarItem] = [.dashboard, .labs, .vaccinations, .treatments, .measures, .agenda, .practitioners]
 
     var body: some View {
         List(selection: $selection) {

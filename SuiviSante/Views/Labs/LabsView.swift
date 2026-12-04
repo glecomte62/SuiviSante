@@ -8,11 +8,11 @@ struct LabEntryRequest: Identifiable {
 }
 
 struct LabsView: View {
-    enum Mode: String, CaseIterable { case markers = "Marqueurs", reports = "Bilans", table = "Tableau" }
+    enum Mode: String, CaseIterable { case themes = "Thèmes", markers = "Marqueurs", reports = "Bilans", table = "Tableau" }
 
     @Environment(MedicalFolder.self) private var folder
     @Query(sort: \LabReport.date, order: .reverse) private var reports: [LabReport]
-    @State private var mode: Mode = .markers
+    @State private var mode: Mode = .themes
     @State private var entry: LabEntryRequest?
     @State private var errorMessage: String?
 
@@ -31,7 +31,7 @@ struct LabsView: View {
                     ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) }
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 280)
+                .frame(width: 360)
                 Menu {
                     Button("Importer un compte-rendu PDF…", action: pickPDF)
                     Button("Saisir un bilan à la main…") { entry = LabEntryRequest(url: nil) }
@@ -44,6 +44,7 @@ struct LabsView: View {
                 PendingBanner(files: pendingFiles) { entry = LabEntryRequest(url: $0) }
             }
             switch mode {
+            case .themes: ThemesPane()
             case .markers: MarkersPane()
             case .reports: ReportsPane()
             case .table: LabComparisonView()

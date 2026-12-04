@@ -110,6 +110,8 @@ final class MeasureType {
     var symbol: String
     var colorName: String
     var sortOrder: Int = 0
+    /// Type de donnée de l'app Santé associé (clé de `HealthKind`).
+    var healthKey: String?
     @Relationship(deleteRule: .cascade, inverse: \Measure.type) var measures: [Measure] = []
 
     init(name: String, unit: String, symbol: String, colorName: String, sortOrder: Int = 0) {
@@ -126,6 +128,8 @@ final class Measure {
     var date: Date
     var value: Double
     var note: String = ""
+    /// Identifiant de la donnée importée (ex. app Santé), pour ne pas l'importer deux fois.
+    var sourceID: String?
     var type: MeasureType?
 
     init(date: Date, value: Double, type: MeasureType) {
@@ -181,9 +185,28 @@ final class Reminder {
     }
 }
 
+@Model
+final class Vaccination {
+    var target: String
+    var vaccineName: String = ""
+    var date: Date
+    var lot: String = ""
+    var notes: String = ""
+    var documentPath: String?
+    var practitioner: Practitioner?
+
+    init(target: String, vaccineName: String, date: Date) {
+        self.target = target
+        self.vaccineName = vaccineName
+        self.date = date
+    }
+
+    var targetInfo: VaccineTarget { VaccineTarget.find(target) ?? VaccineTarget.all.last! }
+}
+
 enum SchemaModels {
     static let all: [any PersistentModel.Type] = [
         Practitioner.self, DocumentInfo.self, LabMarker.self, LabReport.self, LabResult.self,
-        Treatment.self, MeasureType.self, Measure.self, Appointment.self, Reminder.self,
+        Treatment.self, MeasureType.self, Measure.self, Appointment.self, Reminder.self, Vaccination.self,
     ]
 }

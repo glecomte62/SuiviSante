@@ -37,4 +37,27 @@ enum AppSettings {
         all[folder] = style
         customStyles = all
     }
+
+    // MARK: - Vaccins
+
+    private static let intervalsKey = "vaccineIntervals"
+    private static let scannedKey = "scannedVaccinationDocs"
+
+    static func vaccineInterval(for target: String) -> VaccineInterval {
+        let stored = UserDefaults.standard.dictionary(forKey: intervalsKey) as? [String: String]
+        if let s = stored?[target] { return VaccineInterval(storageString: s) }
+        return VaccineTarget.find(target)?.defaultInterval ?? .none
+    }
+
+    static func setVaccineInterval(_ interval: VaccineInterval, for target: String) {
+        var all = (UserDefaults.standard.dictionary(forKey: intervalsKey) as? [String: String]) ?? [:]
+        all[target] = interval.storageString
+        UserDefaults.standard.set(all, forKey: intervalsKey)
+    }
+
+    /// Documents de vaccination déjà analysés (même si rien n'y a été retenu).
+    static var scannedVaccinationDocs: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: scannedKey) ?? []) }
+        set { UserDefaults.standard.set(Array(newValue).sorted(), forKey: scannedKey) }
+    }
 }

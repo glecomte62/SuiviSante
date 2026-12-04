@@ -9,6 +9,8 @@ struct DashboardView: View {
     @Query(sort: \LabReport.date, order: .reverse) private var reports: [LabReport]
     @Query(sort: \Treatment.start, order: .reverse) private var treatments: [Treatment]
     @Query private var infos: [DocumentInfo]
+    @Query private var vaccinations: [Vaccination]
+    @Query(sort: \LabMarker.name) private var markers: [LabMarker]
 
     var body: some View {
         let today = Calendar.current.startOfDay(for: Date())
@@ -68,6 +70,39 @@ struct DashboardView: View {
                             }
                         } else {
                             Text("Aucun bilan importé.").foregroundStyle(.secondary)
+                        }
+                        link("Analyses", .labs)
+                    }
+                    Card(title: "Vaccins", symbol: "syringe.fill", color: .green) {
+                        ForEach(VaccineSummary.build(vaccinations)) { v in
+                            HStack {
+                                ReliefIcon(v.target.symbol, color: .named(v.target.colorName), size: 22)
+                                Text(v.target.label)
+                                Spacer()
+                                Text(v.last == nil ? "aucune dose" : (v.nextDue.map { "rappel \(Fmt.day($0))" } ?? v.state.label))
+                                    .font(.callout).foregroundStyle(v.last == nil ? .orange : v.state.color)
+                            }
+                        }
+                        link("Vaccinations", .vaccinations)
+                    }
+                    Card(title: "Suivis", symbol: "square.grid.3x3.square", color: .indigo) {
+                        let themes = LabTheme.all.filter { !$0.markers(in: markers).isEmpty }
+                        if themes.isEmpty { Text("Importez un bilan sanguin.").foregroundStyle(.secondary) }
+                        ForEach(themes) { t in
+                            let ms = t.markers(in: markers)
+                            let abnormal = ms.filter { $0.latest?.status.isAbnormal ?? false }.count
+                            let worse = ms.compactMap(MarkerTrend.init).filter { $0.direction == .worsening }.count
+                            HStack {
+                                ReliefIcon(t.symbol, color: .named(t.colorName), size: 22)
+                                Text(t.title)
+                                Spacer()
+                                if abnormal > 0 {
+                                    Text("\(abnormal) hors normes").font(.callout).foregroundStyle(.red)
+                                } else {
+                                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                                }
+                                if worse > 0 { Image(systemName: "arrow.down.heart.fill").foregroundStyle(.red).help("\(worse) en moins bien") }
+                            }
                         }
                         link("Analyses", .labs)
                     }

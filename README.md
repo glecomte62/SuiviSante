@@ -1,7 +1,9 @@
 # SuiviSanté
 
-Application macOS personnelle de suivi de santé : documents médicaux, prises de sang avec courbes et
-historique, traitements, mesures (poids, tension…), rendez-vous, rappels et praticiens.
+Application macOS personnelle de suivi de santé : documents médicaux, prises de sang avec courbes,
+historique et suivis thématiques (cholestérol, thyroïde, fer…), carnet de vaccination, traitements,
+mesures (poids, tension, température… importables depuis l'app Santé de l'iPhone), rendez-vous, rappels
+et praticiens.
 
 > ⚠️ SuiviSanté est un outil personnel d'organisation. Ce n'est pas un dispositif médical : les
 > couleurs « hors normes » reprennent les valeurs de référence du laboratoire et ne remplacent pas
@@ -19,6 +21,14 @@ historique, traitements, mesures (poids, tension…), rendez-vous, rappels et pr
 - **Prises de sang** : les comptes-rendus PDF du dossier de prises de sang sont détectés ; l'app lit
   les valeurs, les unités, les valeurs de référence et la colonne « Antériorités » (historique), puis
   vous laisse vérifier avant d'enregistrer. Courbe par marqueur avec zone normale, tableau comparatif.
+- **Suivis thématiques** : Cholestérol, Glycémie, Inflammation, Fer & anémie, Thyroïde, Reins, Foie,
+  Numération, Vitamines — évolution depuis le premier bilan, rapport cholestérol total / HDL.
+- **Vaccinations** : certificats PDF du dossier de vaccinations analysés (vaccin, lot, date), statut
+  par maladie (à jour / à prévoir / en retard), rappels (grippe chaque automne, tétanos tous les 10 ans,
+  modifiables) et notifications.
+- **App Santé** : sur l'iPhone, Santé → votre photo → « Exporter toutes les données de santé », puis
+  Mesures → « Importer depuis Santé… » avec le fichier .zip. Poids, température, tension, FC au repos,
+  saturation, glycémie, taille, masse grasse, pas. Un nouvel export n'ajoute que les nouvelles valeurs.
 - Rien n'est envoyé sur Internet.
 
 Configuration requise : macOS 27.

@@ -20,7 +20,21 @@ enum SnapshotRunner {
             try? LabImporter.importRows(parsed.rows, date: date, laboratory: parsed.laboratory, sourcePath: rel,
                                         includeHistory: true, in: context)
         }
-        var items: [SidebarItem] = [.dashboard, .labs, .treatments, .measures, .agenda, .practitioners]
+        for url in folder.categories.filter({ TextNormalizer.key($0.name).contains("vaccin") }).flatMap(\.files) {
+            for v in VaccinationTextParser.parse(folder.text(of: url)) {
+                let vac = Vaccination(target: v.target, vaccineName: v.vaccineName, date: v.date)
+                vac.lot = v.lot ?? ""
+                vac.documentPath = folder.relativePath(of: url)
+                context.insert(vac)
+            }
+        }
+        if let zip = ProcessInfo.processInfo.environment["SUIVISANTE_SNAPSHOT_HEALTH"],
+           let xml = try? HealthImporter.extractXML(fromZip: URL(fileURLWithPath: zip)),
+           let summary = try? HealthExportParser.parse(fileURL: xml) {
+            _ = try? HealthImporter.importSamples(summary, kinds: Set(summary.samples.keys), in: context)
+        }
+        try? context.save()
+        var items: [SidebarItem] = [.dashboard, .labs, .vaccinations, .treatments, .measures, .agenda, .practitioners]
         if let first = folder.categories.first(where: { !$0.files.isEmpty && !CategoryStyle.isLabFolder($0.name) }) {
             items.append(.category(first.name))
         }

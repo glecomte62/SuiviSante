@@ -38,6 +38,17 @@ enum NotificationScheduler {
             requests.append(request("rappel.\(r.persistentModelID.hashValue)", content, fire))
         }
 
+        let vaccinations = (try? context.fetch(FetchDescriptor<Vaccination>())) ?? []
+        for summary in VaccineSummary.build(vaccinations) {
+            guard let due = summary.nextDue,
+                  let fire = cal.date(bySettingHour: 9, minute: 0, second: 0, of: due), fire > now else { continue }
+            let content = UNMutableNotificationContent()
+            content.title = "Rappel de vaccin"
+            content.body = "\(summary.target.label) : le rappel est à prévoir."
+            content.sound = .default
+            requests.append(request("vaccin.\(summary.target.key)", content, fire))
+        }
+
         center.getPendingNotificationRequests { pending in
             let ours = pending.map(\.identifier).filter { $0.hasPrefix(prefix) }
             center.removePendingNotificationRequests(withIdentifiers: ours)

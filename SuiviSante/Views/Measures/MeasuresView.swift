@@ -9,12 +9,14 @@ struct MeasuresView: View {
     @State private var addingMeasure = false
     @State private var editingType: MeasureType?
     @State private var creatingType = false
+    @State private var importingHealth = false
 
     var body: some View {
         let selected = types.first { $0.id == selection } ?? types.first
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 PageHeader(title: "Mesures", subtitle: "Poids, tension, fréquence cardiaque…", symbol: "scalemass.fill", color: .orange)
+                Button { importingHealth = true } label: { Label("Importer depuis Santé…", systemImage: "heart.fill") }
                 Button { addingMeasure = true } label: { Label("Nouvelle mesure", systemImage: "plus.circle.fill") }
                     .disabled(selected == nil)
             }
@@ -39,7 +41,7 @@ struct MeasuresView: View {
                 }
                 .frame(minWidth: 240, idealWidth: 270)
                 Group {
-                    if let selected { MeasureDetail(type: selected) } else { EmptyHint(text: "Aucun type de mesure") }
+                    if let selected { MeasureDetail(type: selected).id(selected.id) } else { EmptyHint(text: "Aucun type de mesure") }
                 }
                 .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -48,43 +50,82 @@ struct MeasuresView: View {
         .sheet(isPresented: $addingMeasure) { if let selected { MeasureEditor(type: selected, measure: nil) } }
         .sheet(isPresented: $creatingType) { MeasureTypeEditor(type: nil, nextOrder: (types.map(\.sortOrder).max() ?? 0) + 1) }
         .sheet(item: $editingType) { MeasureTypeEditor(type: $0, nextOrder: 0) }
+        .sheet(isPresented: $importingHealth) { HealthImportSheet() }
     }
 }
 
 private struct MeasureDetail: View {
+    enum Period: String, CaseIterable { case quarter = "3 mois", year = "1 an", all = "Tout" }
+
     var type: MeasureType
     @State private var editing: Measure?
+    @State private var period: Period = .year
+    @State private var showAllRows = false
+
+    private var isDailySum: Bool { type.healthKey.flatMap(HealthKind.find)?.dailySum ?? false }
 
     var body: some View {
-        let measures = type.measures.sorted { $0.date < $1.date }
+        let all = type.measures.sorted { $0.date < $1.date }
+        let start: Date? = switch period {
+        case .quarter: Calendar.current.date(byAdding: .month, value: -3, to: Date())
+        case .year: Calendar.current.date(byAdding: .year, value: -1, to: Date())
+        case .all: nil
+        }
+        let inPeriod = start.map { s in all.filter { $0.date >= s } } ?? all
+        let measures = inPeriod.isEmpty ? Array(all.suffix(30)) : inPeriod
         let color = Color.named(type.colorName)
         ScrollView {
             VStack(spacing: 16) {
                 Card(title: type.name, symbol: type.symbol, color: color) {
+                    Picker("Période", selection: $period) {
+                        ForEach(Period.allCases, id: \.self) { Text($0.rawValue) }
+                    }
+                    .pickerStyle(.segmented).frame(width: 260)
+                    if let last = all.last {
+                        let values = measures.map(\.value)
+                        HStack(spacing: 24) {
+                            stat("Dernière", "\(Fmt.number(last.value)) \(type.unit)")
+                            stat("Moyenne", "\(Fmt.number(values.reduce(0, +) / Double(max(values.count, 1)))) \(type.unit)")
+                            stat("Min – max", "\(Fmt.number(values.min() ?? 0)) – \(Fmt.number(values.max() ?? 0))")
+                        }
+                    }
                     if measures.isEmpty {
                         Text("Aucune mesure pour l'instant.").foregroundStyle(.secondary)
-                    } else {
+                    } else if isDailySum {
                         Chart(measures) { m in
-                            AreaMark(x: .value("Date", m.date), y: .value(type.unit, m.value))
+                            BarMark(x: .value("Jour", m.date, unit: .day), y: .value(type.unit, m.value))
+                                .foregroundStyle(color.gradient)
+                        }
+                        .frame(height: 260)
+                    } else {
+                        let values = measures.map(\.value)
+                        let lo = values.min() ?? 0, hi = values.max() ?? 1
+                        let pad = max((hi - lo) * 0.15, abs(hi) * 0.02, 0.5)
+                        let floor = lo - pad
+                        Chart(measures) { m in
+                            AreaMark(x: .value("Date", m.date), yStart: .value("Base", floor), yEnd: .value(type.unit, m.value))
                                 .foregroundStyle(LinearGradient(colors: [color.opacity(0.3), color.opacity(0.02)],
                                                                 startPoint: .top, endPoint: .bottom))
                                 .interpolationMethod(.monotone)
                             LineMark(x: .value("Date", m.date), y: .value(type.unit, m.value))
                                 .foregroundStyle(color.gradient).lineStyle(StrokeStyle(lineWidth: 3))
                                 .interpolationMethod(.monotone)
-                            PointMark(x: .value("Date", m.date), y: .value(type.unit, m.value)).foregroundStyle(color)
+                            if measures.count <= 60 {
+                                PointMark(x: .value("Date", m.date), y: .value(type.unit, m.value)).foregroundStyle(color)
+                            }
                         }
-                        .chartYScale(domain: .automatic(includesZero: false))
+                        .chartYScale(domain: floor...(hi + pad))
                         .chartYAxisLabel(type.unit)
                         .frame(height: 260)
                     }
                 }
                 if !measures.isEmpty {
                     Card(title: "Historique", symbol: "list.bullet", color: .gray) {
-                        ForEach(measures.reversed()) { m in
+                        let rows = Array(all.reversed())
+                        ForEach(showAllRows ? rows : Array(rows.prefix(50))) { m in
                             Button { editing = m } label: {
                                 HStack {
-                                    Text(Fmt.dayTime(m.date))
+                                    Text(isDailySum ? Fmt.day(m.date) : Fmt.dayTime(m.date))
                                     Spacer()
                                     if !m.note.isEmpty { Text(m.note).foregroundStyle(.secondary).lineLimit(1) }
                                     Text("\(Fmt.number(m.value)) \(type.unit)").monospacedDigit().bold()
@@ -94,12 +135,22 @@ private struct MeasureDetail: View {
                             .buttonStyle(.plain)
                             Divider()
                         }
+                        if rows.count > 50 && !showAllRows {
+                            Button("Afficher les \(rows.count) valeurs") { showAllRows = true }.buttonStyle(.link)
+                        }
                     }
                 }
             }
             .padding(.leading, 8)
         }
         .sheet(item: $editing) { MeasureEditor(type: type, measure: $0) }
+    }
+
+    private func stat(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(value).font(.title3.monospacedDigit().bold())
+        }
     }
 }
 

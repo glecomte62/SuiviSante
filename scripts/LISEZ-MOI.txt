@@ -41,6 +41,10 @@ Vos saisies sont enregistrées dans un sous-dossier caché « .suivisante »
 de ce dossier. Rien n'est envoyé sur Internet.
 N'ouvrez pas SuiviSanté sur deux Mac en même temps.
 
+Données de l'app Santé de l'iPhone : dans Santé, touchez votre photo,
+« Exporter toutes les données de santé », envoyez le fichier sur le Mac,
+puis dans SuiviSanté : Mesures > Importer depuis Santé…
+
 SuiviSanté n'est pas un dispositif médical : demandez toujours l'avis
 de votre médecin sur vos résultats.
 
