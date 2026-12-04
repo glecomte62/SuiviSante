@@ -39,6 +39,11 @@ Au premier lancement, choisissez le dossier où sont rangés vos documents
 médicaux (un sous-dossier par catégorie : Dentiste, Prise de sang…).
 Vos saisies sont enregistrées dans un sous-dossier caché « .suivisante »
 de ce dossier. Rien n'est envoyé sur Internet.
+
+Traitements : tapez le nom d'un médicament ou d'une molécule, l'app propose
+les médicaments de la liste officielle belge (AFMPS / INAMI) avec la notice.
+Pour actualiser cette liste : Traitements > Liste des médicaments >
+Mettre à jour la liste (téléchargement d'environ 120 Mo).
 N'ouvrez pas SuiviSanté sur deux Mac en même temps.
 
 Données de l'app Santé de l'iPhone : dans Santé, touchez votre photo,

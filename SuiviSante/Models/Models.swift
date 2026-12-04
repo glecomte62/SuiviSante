@@ -97,8 +97,16 @@ final class Treatment {
     var prescriber: Practitioner?
     var documentPath: String?
     var notes: String = ""
+    /// Code SAM du médicament choisi dans la liste belge (nil = saisie libre).
+    var medicineCode: String?
+    /// Principes actifs, séparés par « , » (copiés de la liste au moment du choix).
+    var activeSubstances: String = ""
 
     init(name: String) { self.name = name }
+
+    var substanceList: [String] {
+        activeSubstances.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
 
     var isOngoing: Bool { end.map { $0 >= Calendar.current.startOfDay(for: Date()) } ?? true }
 }

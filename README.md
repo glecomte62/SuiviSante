@@ -29,7 +29,13 @@ et praticiens.
 - **App Santé** : sur l'iPhone, Santé → votre photo → « Exporter toutes les données de santé », puis
   Mesures → « Importer depuis Santé… » avec le fichier .zip. Poids, température, tension, FC au repos,
   saturation, glycémie, taille, masse grasse, pas. Un nouvel export n'ajoute que les nouvelles valeurs.
-- Rien n'est envoyé sur Internet.
+- **Traitements** : saisie assistée à partir de la liste officielle des médicaments belges (base SAM
+  de l'AFMPS et de l'INAMI, données ouvertes) : recherche par nom ou principe actif, dosage rempli,
+  principe actif, code ATC, liens vers la notice et le RCP, statut (retiré, suspendu), alerte quand
+  deux traitements en cours contiennent la même molécule. La liste est livrée avec l'app ; le bouton
+  « Mettre à jour la liste » (Traitements ou Réglages) la retélécharge depuis la base officielle.
+- Rien n'est envoyé sur Internet (seule la mise à jour de la liste des médicaments télécharge la base
+  publique, sans rien transmettre).
 
 Configuration requise : macOS 27.
 
@@ -41,6 +47,7 @@ scripts/build.sh       # build Debug
 scripts/install.sh     # build Release et copie dans /Applications
 scripts/make-dmg.sh    # installeur dist/SuiviSante-<version>.dmg
 scripts/make-iconset.sh  # régénère l'icône
+scripts/update-medicines.sh  # régénère la liste des médicaments intégrée (base SAM du jour)
 ```
 
 Projet généré par [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`project.yml`). SwiftUI,

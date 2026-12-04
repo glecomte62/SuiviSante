@@ -33,6 +33,15 @@ enum SnapshotRunner {
            let summary = try? HealthExportParser.parse(fileURL: xml) {
             _ = try? HealthImporter.importSamples(summary, kinds: Set(summary.samples.keys), in: context)
         }
+        if ProcessInfo.processInfo.environment["SUIVISANTE_SNAPSHOT_TREATMENTS"] != nil {
+            // Traitements d'essai : un nom exact (relié automatiquement), deux médicaments au paracétamol.
+            for (name, dosage) in [("Dafalgan Forte 1 g", "1 g"), ("Dafalgan Codeine", ""), ("Atorvastatine Teva 20 mg", "")] {
+                let t = Treatment(name: name)
+                t.dosage = dosage
+                t.frequency = "1 par jour"
+                context.insert(t)
+            }
+        }
         try? context.save()
         var items: [SidebarItem] = [.dashboard, .labs, .vaccinations, .treatments, .measures, .agenda, .practitioners]
         if let first = folder.categories.first(where: { !$0.files.isEmpty && !CategoryStyle.isLabFolder($0.name) }) {
@@ -46,6 +55,35 @@ enum SnapshotRunner {
             view.cacheDisplay(in: view.bounds, to: rep)
             let name = String(format: "%02d-%@.png", i, item.title.replacingOccurrences(of: " ", with: "_"))
             try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent(name))
+        }
+        if ProcessInfo.processInfo.environment["SUIVISANTE_SNAPSHOT_TREATMENTS"] != nil {
+            MedicineCatalogStore.shared.loadIfNeeded()
+            try? await Task.sleep(for: .seconds(2))
+            if let catalog = MedicineCatalogStore.shared.catalog {
+                let results = catalog.search("paracetamol codeine", limit: 5)
+                let demo = VStack(alignment: .leading, spacing: 8) {
+                    Text("Recherche « paracetamol codeine »").font(.headline)
+                    ForEach(results) { MedicineSuggestionRow(entry: $0) }
+                    Divider()
+                    if let e = catalog.search("dafalgan forte 1 g").first { MedicineInfoView(entry: e) { } }
+                    Divider()
+                    if let e = catalog.search("influvac s junior").first { MedicineInfoView(entry: e) }
+                    Divider()
+                    MedicineCatalogPanel()
+                }
+                .padding(20).frame(width: 560).background(Color(nsColor: .windowBackgroundColor))
+                let host = NSHostingView(rootView: demo)
+                host.frame = NSRect(origin: .zero, size: host.fittingSize)
+                let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+                window.contentView = host
+                window.orderFront(nil)
+                try? await Task.sleep(for: .seconds(1))
+                if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                    host.cacheDisplay(in: host.bounds, to: rep)
+                    try? rep.representation(using: .png, properties: [:])?
+                        .write(to: URL(fileURLWithPath: directory).appendingPathComponent("99-medicaments.png"))
+                }
+            }
         }
         NSApp.terminate(nil)
     }
