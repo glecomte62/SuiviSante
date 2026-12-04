@@ -1,0 +1,58 @@
+name: SuiviSante
+options:
+  bundleIdPrefix: fr.glecomte
+  deploymentTarget:
+    macOS: "27.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+targets:
+  SuiviSante:
+    type: application
+    platform: macOS
+    sources:
+      - SuiviSante
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.glecomte.SuiviSante
+        PRODUCT_NAME: SuiviSante
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: SuiviSante
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.medical
+        INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Guillaume LECOMTE"
+        CFBundleDevelopmentRegion: fr
+        DEVELOPMENT_LANGUAGE: fr
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: NO
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  SuiviSanteTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: SuiviSanteTests
+        excludes:
+          - "Fixtures/**"
+    dependencies:
+      - target: SuiviSante
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: fr.glecomte.SuiviSanteTests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/SuiviSante.app/Contents/MacOS/SuiviSante"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  SuiviSante:
+    build:
+      targets:
+        SuiviSante: all
+        SuiviSanteTests: [test]
+    test:
+      targets:
+        - SuiviSanteTests

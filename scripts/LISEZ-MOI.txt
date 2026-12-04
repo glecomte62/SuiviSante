@@ -1,0 +1,46 @@
+SuiviSanté — suivi de votre santé
+==============================================
+Créé par Guillaume LECOMTE
+
+Configuration requise : un Mac sous macOS 27 ou plus récent.
+
+
+1. INSTALLATION
+---------------
+Faites glisser l'icône « SuiviSante » sur le dossier « Applications »
+juste à côté, puis éjectez ce disque.
+
+
+2. PREMIÈRE OUVERTURE (une seule fois)
+--------------------------------------
+SuiviSante est une application gratuite, partagée entre amis : elle n'est
+pas enregistrée auprès d'Apple. Au premier lancement, macOS affiche donc
+un message du type « Apple n'a pas pu vérifier… » et refuse de l'ouvrir.
+C'est normal. Pour l'autoriser :
+
+  a. Cliquez sur « OK » (ou « Terminé ») dans le message.
+  b. Ouvrez  Réglages Système  >  Confidentialité et sécurité.
+  c. Descendez jusqu'à la section « Sécurité » : une ligne indique que
+     « SuiviSante » a été bloquée. Cliquez sur « Ouvrir quand même ».
+  d. Confirmez avec votre mot de passe ou Touch ID.
+
+Les fois suivantes, SuiviSante s'ouvre normalement.
+
+(Pour les habitués du Terminal, la commande suivante fait la même chose :
+   xattr -dr com.apple.quarantine /Applications/SuiviSante.app )
+
+Acceptez ensuite les notifications : elles servent aux rendez-vous (la veille)
+et aux rappels (vaccins, prises de sang de contrôle…).
+
+
+3. VOS DONNÉES
+--------------
+Au premier lancement, choisissez le dossier où sont rangés vos documents
+médicaux (un sous-dossier par catégorie : Dentiste, Prise de sang…).
+Vos saisies sont enregistrées dans un sous-dossier caché « .suivisante »
+de ce dossier. Rien n'est envoyé sur Internet.
+N'ouvrez pas SuiviSanté sur deux Mac en même temps.
+
+SuiviSanté n'est pas un dispositif médical : demandez toujours l'avis
+de votre médecin sur vos résultats.
+

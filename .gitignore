@@ -1,0 +1,7 @@
+dist/
+build/
+*.store*
+.suivisante/
+xcuserdata/
+.DS_Store
+SuiviSante.xcodeproj/
