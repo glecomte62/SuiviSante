@@ -9,6 +9,12 @@ et praticiens.
 > couleurs « hors normes » reprennent les valeurs de référence du laboratoire et ne remplacent pas
 > l'avis d'un médecin.
 
+## Documentation
+
+- [Guide d'utilisation](docs/GUIDE-UTILISATEUR.md) — toutes les fonctions, pas à pas
+- [Documentation technique](docs/ARCHITECTURE.md) — structure du code, données, algorithmes, tests, publication
+- [Historique des versions](CHANGELOG.md)
+
 ## Fonctionnement
 
 - Au premier lancement, choisissez votre **dossier médical** : chaque sous-dossier (Dentiste, ORL,
