@@ -5,14 +5,35 @@ import SwiftUI
 struct HealthEventEditor: View {
     var event: HealthEvent?
     @Environment(\.modelContext) private var context
-    @State private var kind: HealthEventKind = .consultation
-    @State private var title = ""
-    @State private var summary = ""
-    @State private var hasDate = true
-    @State private var year = Calendar.current.component(.year, from: Date())
-    @State private var month = 0      // 0 = inconnu
-    @State private var day = 0        // 0 = inconnu
+    @State private var kind: HealthEventKind
+    @State private var title: String
+    @State private var summary: String
+    @State private var hasDate: Bool
+    @State private var year: Int
+    @State private var month: Int      // 0 = inconnu
+    @State private var day: Int        // 0 = inconnu
     @State private var practitioner: Practitioner?
+
+    init(event: HealthEvent?) {
+        self.event = event
+        _kind = State(initialValue: event?.kind ?? .consultation)
+        _title = State(initialValue: event?.title ?? "")
+        _summary = State(initialValue: event?.summary ?? "")
+        _hasDate = State(initialValue: event == nil || event?.year != nil)
+        _year = State(initialValue: event?.year ?? Calendar.current.component(.year, from: Date()))
+        _month = State(initialValue: event?.month ?? 0)
+        _day = State(initialValue: event?.day ?? 0)
+        _practitioner = State(initialValue: event?.practitioner)
+    }
+
+    private var daysInMonth: Int {
+        guard month != 0,
+              let d = PartialDate.calendar.date(from: DateComponents(year: min(max(year, 1900), 2100), month: month, day: 1)),
+              let r = PartialDate.calendar.range(of: .day, in: .month, for: d) else { return 31 }
+        return r.count
+    }
+
+    private func clampDay() { if month == 0 || day > daysInMonth { day = 0 } }
 
     private var date: PartialDate? {
         guard hasDate else { return nil }
@@ -28,7 +49,10 @@ struct HealthEventEditor: View {
             TextField("Intitulé", text: $title)
             Toggle("Date connue", isOn: $hasDate)
             if hasDate {
-                Stepper("Année : \(String(year))", value: $year, in: 1900...2100)
+                HStack {
+                    TextField("Année", value: $year, format: .number.grouping(.never))
+                    Stepper("", value: $year, in: 1900...2100).labelsHidden()
+                }
                 Picker("Mois", selection: $month) {
                     Text("Inconnu").tag(0)
                     ForEach(1...12, id: \.self) { Text(PartialDate.monthNames[$0 - 1]).tag($0) }
@@ -36,19 +60,15 @@ struct HealthEventEditor: View {
                 if month != 0 {
                     Picker("Jour", selection: $day) {
                         Text("Inconnu").tag(0)
-                        ForEach(1...31, id: \.self) { Text("\($0)").tag($0) }
+                        ForEach(1...daysInMonth, id: \.self) { Text("\($0)").tag($0) }
                     }
                 }
             }
             PractitionerPicker(selection: $practitioner)
             TextField("Résumé", text: $summary, axis: .vertical).lineLimit(3...8)
         }
-        .onAppear {
-            guard let e = event else { return }
-            kind = e.kind; title = e.title; summary = e.summary; practitioner = e.practitioner
-            hasDate = e.year != nil
-            year = e.year ?? year; month = e.month ?? 0; day = e.day ?? 0
-        }
+        .onChange(of: month) { clampDay() }
+        .onChange(of: year) { clampDay() }
     }
 
     private func save() {

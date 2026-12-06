@@ -21,7 +21,8 @@ enum HistoryGrouping {
 
 struct HistoryView: View {
     @Environment(MedicalFolder.self) private var folder
-    @Query private var events: [HealthEvent]
+    @Query(sort: [SortDescriptor(\HealthEvent.year, order: .reverse), SortDescriptor(\HealthEvent.title)])
+    private var events: [HealthEvent]
     @Query(sort: \Practitioner.name) private var practitioners: [Practitioner]
     @State private var kindFilter: HealthEventKind?
     @State private var practitionerFilter: Practitioner?
@@ -51,11 +52,23 @@ struct HistoryView: View {
                 }
                 if !allergies.isEmpty {
                     Card(title: "Allergies", symbol: HealthEventKind.allergy.symbol, color: .yellow) {
-                        Text(allergies.map(\.title).joined(separator: " · ")).font(.title3.bold())
+                        HStack {
+                            ForEach(allergies) { a in
+                                Button { editing = a } label: {
+                                    Text(a.title).font(.title3.bold()).padding(.horizontal, 10).padding(.vertical, 4)
+                                        .background(Capsule().fill(Color.yellow.opacity(0.2)))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Modifier \(a.title)")
+                            }
+                            Spacer()
+                        }
                     }
                 }
                 if shown.isEmpty {
-                    EmptyHint(text: "Aucun événement. Analysez vos documents dans « À vérifier ».", symbol: "clock")
+                    EmptyHint(text: kindFilter != nil || practitionerFilter != nil
+                              ? "Aucun événement pour ce filtre."
+                              : "Aucun événement. Analysez vos documents dans « À vérifier ».", symbol: "clock")
                 }
                 ForEach(HistoryGrouping.groups(shown, date: \.partialDate), id: \.title) { group in
                     Text(group.title).font(.title2.bold()).padding(.top, 6)
@@ -95,14 +108,17 @@ private struct EventCard: View {
             Spacer()
             if let path = event.documentPath {
                 let url = folder.url(forRelativePath: path)
+                let placeholder = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).icloud")
                 let exists = FileManager.default.fileExists(atPath: url.path)
+                    || FileManager.default.fileExists(atPath: placeholder.path)
                 Button { NSWorkspace.shared.open(url) } label: {
                     Label("Document", systemImage: "doc.text")
                 }
                 .disabled(!exists)
+                .accessibilityLabel("Ouvrir le document de \(event.title)")
                 .help(exists ? "Ouvrir le document" : "Document introuvable")
             }
-            Button("Modifier…", action: onEdit)
+            Button("Modifier…", action: onEdit).accessibilityLabel("Modifier \(event.title)")
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.background)
