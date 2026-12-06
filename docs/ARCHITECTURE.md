@@ -197,6 +197,54 @@ dernière version (XSD 6, sinon 5) → téléchargement avec progression (`URLSe
 taille estimée à 120 Mo si inconnue) → lecture → écriture atomique dans Application Support →
 remplacement en mémoire. Refus si moins de 1 000 médicaments lus.
 
+### Analyse des documents (1.3)
+
+Chaîne (voir la conception dans `docs/superpowers/specs/2026-12-06-suivi-sante-v1.3-historique-design.md`) :
+
+```
+fichier ─ DocumentReader ─ texte ─ TextChunker ─ DocumentAnalyzer ─ ExtractedDocument
+ (PDF, image/OCR, docx)   (morceaux de 6 000 caractères)  (règles + modèle Apple, fusionnés)
+                                         │
+ base SwiftData ─────────────► ProposalMatcher ─► [Proposal] ─► DocumentAnalysis (JSON)
+                                                                      │  vue À vérifier
+                                          ProposalApplier ◄──────────┘  (cases, édition)
+                                          └► Practitioner, HealthEvent, Treatment, Reminder, Appointment
+```
+
+| Fichier | Rôle |
+|---|---|
+| `Services/DocumentReader` | texte des PDF (PDFKit), OCR Vision pour scans et photos, Word ; fichiers iCloud |
+| `Logic/TextChunker` | découpage en morceaux de 6 000 caractères au plus (fenêtre du modèle : 8 192 jetons) |
+| `Logic/RuleBasedAnalyzer` | extraction par règles fixes (dates, auteurs, spécialités, délais) |
+| `Services/AppleModelAnalyzer` | appel FoundationModels (`LanguageModelSession`, `@Generable`) |
+| `Logic/ExtractionMerger` | fusion des morceaux, puis modèle + règles |
+| `Services/DocumentAnalyzer` | orchestre règles et modèle ; repli « règles seules » sans Apple Intelligence |
+| `Logic/ProposalMatcher` | pur : compare l'extraction à la base, produit les propositions |
+| `Logic/ProposalApplier` | crée ou complète les objets à la validation |
+| `Services/AnalysisQueue` | file en arrière-plan, un document à la fois, arrêt, nouveaux fichiers |
+| `Views/History`, `Views/Review` | historique médical, vue À vérifier |
+
+Choix :
+
+- **Les règles fixes tournent toujours** et complètent les champs vides du modèle (le modèle a déjà
+  manqué le nom d'un médecin) ; sans modèle, l'analyse est simplifiée (`AnalysisEngine.rules`).
+- Les propositions sont stockées **en JSON** dans `DocumentAnalysis` (`proposalsData`), décodées élément
+  par élément : une proposition illisible n'invalide pas les autres. États : `pending`, `validated`,
+  `ignored`, `failed`.
+- **Empreinte** d'un document = taille + date de modification ; un document n'est ré-analysé que si
+  elle change (ou à la demande).
+- `HealthEvent.year` est optionnel (date à compléter) ; `origin` vaut `detected` ou `manual`.
+- **Réanalyse** : le matcher ne propose une correction (`replacesEventID`, `previousDate`) que pour un
+  événement `detected` du même document, retrouvé sans ambiguïté (même type et même intitulé) ; le
+  `ProposalApplier` ne modifie que des événements encore `detected` : un événement édité à la main
+  (`origin = manual`) n'est jamais écrasé.
+- Un praticien cité dans plusieurs documents est rapproché de la fiche existante (« Existant ») ; dans une
+  même validation, il est créé une seule fois.
+- Base : les modèles `HealthEvent` et `DocumentAnalysis` s'ajoutent à `SchemaModels.all` ; SwiftData migre
+  la base 1.2 à l'ouverture (testé dans `SchemaMigrationTests`). Une base ouverte par la 1.3 peut ne plus
+  s'ouvrir avec la 1.2.
+- Confidentialité : lecture, OCR et modèle s'exécutent sur le Mac ; le journal ne contient aucune donnée.
+
 ### Notifications (`NotificationScheduler`)
 
 Recalculées à l'ouverture de la base et après chaque modification d'un rendez-vous, d'un rappel ou
@@ -212,7 +260,9 @@ d'une vaccination : rendez-vous la veille à 9 h, rappels actifs et rappels de v
   ombre), `Card`, `PageHeader`, `EmptyHint`, `Fmt` (formats français), `EditorSheet` (feuille
   d'édition standard avec Supprimer / Annuler / Enregistrer), `PractitionerPicker`,
   `OptionalDatePicker`, aperçus PDF et Quick Look.
-- Scène `Settings` : `MedicineCatalogPanel` (état et mise à jour de la liste des médicaments).
+- Scène `Settings` : `MedicineCatalogPanel` (liste des médicaments) et `AnalysisSettingsPanel` (analyse
+  automatique des nouveaux documents, état de l'IA d'Apple). « Analyser tout le dossier » est dans la vue
+  À vérifier : la fenêtre Réglages n'a accès ni au dossier ni à la base.
 
 ## Tests
 

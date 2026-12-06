@@ -2,7 +2,7 @@
 
 Application macOS personnelle de suivi de santé : documents médicaux, prises de sang avec courbes,
 historique et suivis thématiques (cholestérol, thyroïde, fer…), carnet de vaccination, traitements,
-mesures (poids, tension, température… importables depuis l'app Santé de l'iPhone), rendez-vous, rappels
+historique médical bâti par analyse locale des documents, mesures (poids, tension, température… importables depuis l'app Santé de l'iPhone), rendez-vous, rappels
 et praticiens.
 
 > ⚠️ SuiviSanté est un outil personnel d'organisation. Ce n'est pas un dispositif médical : les
@@ -40,6 +40,16 @@ et praticiens.
   principe actif, code ATC, liens vers la notice et le RCP, statut (retiré, suspendu), alerte quand
   deux traitements en cours contiennent la même molécule. La liste est livrée avec l'app ; le bouton
   « Mettre à jour la liste » (Traitements ou Réglages) la retélécharge depuis la base officielle.
+- **Historique médical** (1.3) : les documents (PDF, scans et photos par OCR, Word) sont lus et analysés
+  **sur le Mac** par l'IA d'Apple (règles fixes en repli). Frise par année (opérations,
+  hospitalisations, consultations, examens, diagnostics, urgences, vaccinations), antécédents anciens,
+  allergies, filtres, saisie avec date partielle.
+- **À vérifier** : pour chaque document, propositions cochables et modifiables (événements, praticien,
+  traitements, rappels, rendez-vous) ; rien n'est enregistré sans validation. Analyse automatique des
+  nouveaux documents, « Analyser tout le dossier », réanalyse par document (corrections de dates sans
+  doublon), Réessayer / Ignorer en cas d'échec.
+- **Mise à jour 1.3** : le premier lancement met à jour la base `.suivisante` ; copiez ce dossier avant,
+  la 1.2 pourrait ne plus l'ouvrir.
 - Rien n'est envoyé sur Internet (seule la mise à jour de la liste des médicaments télécharge la base
   publique, sans rien transmettre).
 

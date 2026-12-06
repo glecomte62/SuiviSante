@@ -13,15 +13,17 @@ traitements, vos mesures, vos rendez-vous et vos praticiens.
 2. [Le dossier médical et vos données](#2-le-dossier-médical-et-vos-données)
 3. [Tableau de bord](#3-tableau-de-bord)
 4. [Documents](#4-documents)
-5. [Analyses (prises de sang)](#5-analyses-prises-de-sang)
-6. [Vaccinations](#6-vaccinations)
-7. [Traitements et liste des médicaments belges](#7-traitements-et-liste-des-médicaments-belges)
-8. [Mesures et import depuis l'app Santé](#8-mesures-et-import-depuis-lapp-santé)
-9. [Rendez-vous et rappels](#9-rendez-vous-et-rappels)
-10. [Praticiens](#10-praticiens)
-11. [Notifications](#11-notifications)
-12. [Confidentialité](#12-confidentialité)
-13. [Questions fréquentes](#13-questions-fréquentes)
+5. [Historique médical](#5-historique-médical)
+6. [À vérifier](#6-à-vérifier)
+7. [Analyses (prises de sang)](#7-analyses-prises-de-sang)
+8. [Vaccinations](#8-vaccinations)
+9. [Traitements et liste des médicaments belges](#9-traitements-et-liste-des-médicaments-belges)
+10. [Mesures et import depuis l'app Santé](#10-mesures-et-import-depuis-lapp-santé)
+11. [Rendez-vous et rappels](#11-rendez-vous-et-rappels)
+12. [Praticiens](#12-praticiens)
+13. [Notifications](#13-notifications)
+14. [Confidentialité](#14-confidentialité)
+15. [Questions fréquentes](#15-questions-fréquentes)
 
 ---
 
@@ -39,6 +41,12 @@ traitements, vos mesures, vos rendez-vous et vos praticiens.
 
 Configuration requise : macOS 27 ou plus récent.
 
+> **Mise à jour importante (1.3).** Le premier lancement de la version 1.3 **met à jour la base de
+> données** du dossier `MEDICAL/.suivisante`. **Sauvegardez-la d'abord** : copiez le dossier
+> `.suivisante` (Finder : Cmd + Maj + point pour afficher les dossiers cachés). Ensuite, la version 1.2
+> peut ne plus pouvoir ouvrir cette base : si un autre Mac utilise le même dossier iCloud, installez
+> aussi la 1.3 dessus.
+
 ## 2. Le dossier médical et vos données
 
 ### Le dossier
@@ -52,6 +60,7 @@ rangés vos documents médicaux, par exemple un dossier `MEDICAL` sur iCloud Dri
   | Mots dans le nom du dossier | Icône |
   |---|---|
   | sang, analyse, biologie, labo | goutte rouge (dossier des prises de sang) |
+  | gastro, entérologie, digestif, hépato | couvert (fourchette et couteau) |
   | dent, orthodontie | bouche |
   | ORL, oreille, audio | oreille |
   | vaccin | seringue |
@@ -100,6 +109,7 @@ La page d'accueil résume :
 - **Vaccins** : rappels à prévoir ou en retard ;
 - **Traitements en cours** ;
 - **Mesures** : dernières valeurs (poids, tension…) ;
+- **Historique** : les trois derniers événements et le nombre de documents à vérifier ;
 - **Derniers documents** ajoutés.
 
 Chaque carte mène à la page correspondante.
@@ -112,13 +122,77 @@ Cliquez sur une catégorie dans la barre latérale :
   modification du fichier) ;
 - **recherche** dans les noms de fichiers **et dans le texte des PDF** ;
 - **aperçu** du PDF (ou aperçu Quick Look pour les autres formats) ;
+- pastille d'**état d'analyse** et bouton **Réanalyser** (↻) sur chaque document (voir « À vérifier ») ;
 - boutons **Ouvrir** et **Afficher dans le Finder** ;
 - **fiche du document** : date du document, praticien lié, note.
 
 > La fiche est liée au chemin du fichier : si vous renommez ou déplacez le fichier dans le Finder,
 > sa date, son praticien et sa note sont perdus.
 
-## 5. Analyses (prises de sang)
+## 5. Historique médical
+
+Page **Historique médical** (barre latérale) : votre parcours de santé construit à partir de vos
+documents, **analysés sur le Mac** par l'IA d'Apple (reconnaissance de texte pour les scans et les
+photos, lecture des PDF et des fichiers Word).
+
+- **Frise par année** : opérations, hospitalisations, consultations, examens, diagnostics, urgences,
+  vaccinations. Les **antécédents anciens** cités dans un courrier (par exemple « appendicectomie en
+  1998 ») y figurent à leur année.
+- **Allergies** en tête de page, modifiables.
+- **Filtres** par type d'événement.
+- **Saisie manuelle** : bouton d'ajout ; la date peut être partielle (année seule, ou mois et année).
+  Un événement sans date apparaît comme « Date à compléter ».
+- Un événement issu d'un document porte la pastille **détecté** et deux boutons : **Document**
+  (ouvre le fichier) et **Réanalyser le document** (↻).
+- **Modifier…** ouvre l'événement. Dès que vous modifiez un événement à la main, il devient
+  **manuel** : une réanalyse ne le remplace plus jamais.
+
+## 6. À vérifier
+
+Rien n'est enregistré sans votre accord. Après analyse, chaque document apparaît dans **À vérifier**
+avec ses **propositions**, toutes cochables et modifiables :
+
+- **événements** de l'historique ;
+- **praticien** : *Nouveau praticien*, ou *Existant* (la fiche est alors complétée). Un praticien cité
+  dans plusieurs documents n'est créé qu'une fois : les propositions suivantes indiquent « Existant » ;
+- **traitements** (reliés à la liste officielle belge), **rappels** et **rendez-vous** (une date précise
+  sans heure donne un rendez-vous à 9 h, modifiable ; un délai donne un rappel).
+
+Boutons : **Valider la sélection**, **Réanalyser**, **Ignorer ce document**. La mention « analyse
+simplifiée » ou « texte lu par OCR » s'affiche quand c'est le cas.
+
+### Lancer et suivre les analyses
+
+- Les **nouveaux documents** sont analysés automatiquement (désactivable dans **Réglages**, où
+  s'affiche aussi l'état de l'IA d'Apple).
+- **Analyser tout le dossier** se trouve en haut de la page **À vérifier** (pas dans Réglages) :
+  il traite les documents sans analyse ou modifiés depuis, avec une progression (« 12/32 ») et un
+  bouton **Arrêter**.
+- Dans la liste des documents d'une catégorie, une pastille indique l'état : *En cours…*,
+  *À vérifier*, *Validé*, *Ignoré*, *Échec*.
+- **Réanalyser un seul document** : bouton ↻ dans la liste des documents, bouton **Réanalyser** dans
+  l'en-tête de la fiche du document, ou bouton **Réanalyser le document** sur un événement de
+  l'historique.
+
+### Réanalyser sans doublon
+
+Quand une réanalyse trouve une **autre date** pour un événement déjà créé à partir du même
+document, elle la propose comme **correction** : la ligne affiche « Corrige l'événement existant
+(date : …) » et remplace la date après validation, au lieu de créer un doublon. Les événements que
+vous avez modifiés à la main sont **manuels** et ne sont jamais écrasés.
+
+### Échecs
+
+Un document dont l'analyse a échoué est listé sous **Échecs** avec le motif. **Réessayer** relance
+l'analyse ; **Ignorer** l'écarte de la file.
+
+### Sans Apple Intelligence
+
+Si l'IA d'Apple n'est pas disponible, l'analyse est **simplifiée** (règles fixes : dates, auteurs,
+spécialités…). Quand elle redevient disponible, **Réanalyser avec l'IA** relance les documents
+analysés en mode simplifié.
+
+## 7. Analyses (prises de sang)
 
 ### Importer un compte-rendu
 
@@ -165,7 +239,7 @@ Sur les courbes, les valeurs historiques sont dessinées par des **points creux*
   **Ouvrir le PDF** et **Supprimer** (le fichier PDF n'est pas supprimé et peut être réimporté).
 - **Tableau** : comparaison de toutes les analyses (en lignes) sur tous les bilans (en colonnes).
 
-## 6. Vaccinations
+## 8. Vaccinations
 
 - **Certificats** : les PDF du dossier dont le nom contient *vaccin* sont signalés
   (« N certificats à analyser »). **Analyser** lit le vaccin, le numéro de lot et la date ; vous
@@ -180,7 +254,7 @@ Sur les courbes, les valeurs historiques sont dessinées par des **points creux*
     encéphalite à tiques, rage…) : aucun rappel par défaut, à régler avec votre médecin.
 - Une **notification** est envoyée le jour du rappel à 9 h.
 
-## 7. Traitements et liste des médicaments belges
+## 9. Traitements et liste des médicaments belges
 
 ### Saisir un traitement
 
@@ -228,7 +302,7 @@ Mettre à jour la liste** (ou menu **SuiviSante → Réglages…**). L'app tél�
 (environ 120 Mo), la lit (une à deux minutes) et garde la liste à jour dans
 `~/Library/Application Support/SuiviSante/`. La date de la base utilisée est affichée.
 
-## 8. Mesures et import depuis l'app Santé
+## 10. Mesures et import depuis l'app Santé
 
 ### Mesures
 
@@ -257,7 +331,7 @@ saturation en oxygène, glycémie capillaire, taille, masse grasse, pas (total p
 Un nouvel export plus tard **n'ajoute que les nouvelles valeurs** : vous pouvez réimporter sans
 créer de doublons. Un gros export peut prendre une minute à lire.
 
-## 9. Rendez-vous et rappels
+## 11. Rendez-vous et rappels
 
 - **Rendez-vous** : date et heure, praticien, motif, lieu, notes, case **Effectué**.
 - **Rappels** : intitulé (ex. « Vaccin grippe », « Prise de sang de contrôle », « Détartrage »),
@@ -265,13 +339,13 @@ créer de doublons. Un gros export peut prendre une minute à lire.
   **Actif**. Le bouton **Fait** calcule automatiquement la prochaine échéance (ou désactive un rappel
   sans répétition).
 
-## 10. Praticiens
+## 12. Praticiens
 
-Fiche par praticien : nom, spécialité, téléphone, email, adresse, notes. Les praticiens peuvent être
+Fiche par praticien : nom, spécialité, téléphone, email, adresse, notes, événements de l'historique. Les praticiens peuvent être
 liés aux documents, rendez-vous, rappels et traitements (prescripteur) ; la fiche d'un praticien
 liste les documents qui lui sont liés.
 
-## 11. Notifications
+## 13. Notifications
 
 | Quoi | Quand |
 |---|---|
@@ -281,15 +355,21 @@ liste les documents qui lui sont liés.
 
 Les notifications se règlent dans **Réglages Système → Notifications → SuiviSante**.
 
-## 12. Confidentialité
+## 14. Confidentialité
 
 - Vos données restent dans votre dossier médical, sur votre Mac (et sur iCloud Drive si le dossier
   s'y trouve). **Rien n'est envoyé sur Internet.**
 - La seule connexion de l'app est la mise à jour de la liste des médicaments, qui **télécharge** la
   base publique sans rien transmettre.
+- L'analyse des documents (lecture des scans, IA d'Apple) se fait **sur le Mac** : aucun texte ne le quitte.
 - Le code source est public ; il ne contient aucune donnée personnelle.
 
-## 13. Questions fréquentes
+## 15. Questions fréquentes
+
+**Une date d'événement est fausse.** Réanalysez le document (↻) : la date corrigée est proposée comme
+« Corrige l'événement existant ». Ou modifiez l'événement à la main (il devient manuel).
+
+**L'analyse d'un document a échoué.** Page À vérifier, section Échecs : **Réessayer** ou **Ignorer**.
 
 **Une valeur de prise de sang est mal lue.** Corrigez-la dans l'écran de vérification avant
 d'enregistrer. Après coup : supprimez le bilan (onglet Bilans) et réimportez le PDF.

@@ -94,7 +94,7 @@ la même validation est réutilisé par les autres propositions.
 
 ### Déclenchement — `Services/AnalysisQueue.swift`
 
-- Bouton **Analyser tout le dossier** (vue À vérifier et Réglages) : documents sans analyse ou dont
+- Bouton **Analyser tout le dossier** (vue À vérifier ; pas dans Réglages) : documents sans analyse ou dont
   l'empreinte a changé. Tâche en arrière-plan, un document à la fois, progression « 12/32 »,
   bouton Arrêter.
 - Nouveau fichier détecté par la surveillance du dossier (`MedicalFolder`) → mis en file
@@ -149,7 +149,7 @@ urgence, vaccination, autre (icône et couleur par type). `Proposal` (`Codable`)
   Échecs listés à part avec le motif.
 - **Tableau de bord** : carte Historique (3 derniers événements, nombre à vérifier).
 - **Praticiens** : section « Événements » dans la fiche.
-- **Réglages** : « Analyser les nouveaux documents », bouton Analyser tout le dossier, état du
+- **Réglages** : « Analyser les nouveaux documents » et état du
   modèle d'Apple (disponible / désactivé / en téléchargement).
 
 ## Erreurs
