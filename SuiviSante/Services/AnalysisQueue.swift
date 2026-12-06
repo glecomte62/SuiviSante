@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 import SwiftData
 
 /// Analyse les documents un par un en arrière-plan et range le résultat dans `DocumentAnalysis`.
@@ -9,6 +10,10 @@ final class AnalysisQueue {
     private(set) var done = 0
     private(set) var total = 0
     private(set) var currentName = ""
+    /// Document en cours d'analyse.
+    private(set) var current: URL?
+    /// Documents à analyser, mis en cache pour l'interface (voir `refreshPending`).
+    private(set) var pendingURLs: [URL] = []
 
     @ObservationIgnored private var waiting: [URL] = []
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -17,6 +22,8 @@ final class AnalysisQueue {
     /// Identifie la série en cours, pour qu'une tâche arrêtée ne remette pas à zéro la suivante.
     @ObservationIgnored private var runID = 0
     @ObservationIgnored private var analyzer: DocumentAnalyzer
+
+    private static let log = Logger(subsystem: "fr.glecomte.SuiviSante", category: "analyse")
 
     init(analyzer: DocumentAnalyzer = .live()) { self.analyzer = analyzer }
 
@@ -34,10 +41,20 @@ final class AnalysisQueue {
         }
     }
 
+    func refreshPending(folder: MedicalFolder, context: ModelContext) {
+        pendingURLs = pending(folder: folder, context: context)
+    }
+
+    private func save(_ context: ModelContext) {
+        do { try context.save() } catch { Self.log.error("Enregistrement impossible : \(Self.describe(error), privacy: .public)") }
+    }
+
+    private static func describe(_ error: Error) -> String { String(describing: type(of: error)) }
+
     /// Ajoute des documents à la file (sans doublon) et lance le traitement s'il est arrêté.
     /// Appelé uniquement pour des documents en attente ou demandés explicitement par l'utilisateur.
     func start(_ urls: [URL], folder: MedicalFolder, context: ModelContext) {
-        let new = urls.filter { u in DocumentReader.isSupported(u) && !waiting.contains(u) }
+        let new = urls.filter { u in DocumentReader.isSupported(u) && !waiting.contains(u) && u != current }
         guard !new.isEmpty else { return }
         waiting += new
         total += new.count
@@ -48,14 +65,19 @@ final class AnalysisQueue {
         runID += 1
         let id = runID
         let t = Task { [weak self] in
+            // Le catalogue doit être chargé avant le premier rapprochement.
+            let catalog = await MedicineCatalogStore.shared.loadedCatalog()
             while let self, !Task.isCancelled, !self.waiting.isEmpty {
                 let url = self.waiting.removeFirst()
+                self.current = url
                 self.currentName = url.lastPathComponent
-                await self.analyzeOne(url, folder: folder, context: context)
+                await self.analyzeOne(url, folder: folder, context: context, catalog: catalog)
+                self.current = nil
                 if Task.isCancelled { break }
                 self.done += 1
+                self.refreshPending(folder: folder, context: context)
             }
-            self?.finish(id)
+            self?.finish(id, folder: folder, context: context)
         }
         task = t
         lastTask = t
@@ -64,22 +86,25 @@ final class AnalysisQueue {
     func stop() {
         task?.cancel()
         waiting.removeAll()
-        finish(runID)
+        finish(runID, folder: nil, context: nil)
     }
 
     func waitUntilIdle() async { await lastTask?.value }
 
     /// Idempotent : ne fait rien si la série `id` est déjà terminée ou remplacée.
-    private func finish(_ id: Int) {
+    private func finish(_ id: Int, folder: MedicalFolder?, context: ModelContext?) {
         guard id == runID, task != nil else { return }
         task = nil
         isRunning = false
         done = 0
         total = 0
         currentName = ""
+        current = nil
+        if let folder, let context { refreshPending(folder: folder, context: context) }
     }
 
-    func analyzeOne(_ url: URL, folder: MedicalFolder, context: ModelContext) async {
+    func analyzeOne(_ url: URL, folder: MedicalFolder, context: ModelContext,
+                    catalog: MedicineCatalog? = nil) async {
         let rel = folder.relativePath(of: url)
         let category = rel.split(separator: "/").first.map(String.init) ?? ""
         let fingerprint = Self.fingerprint(url)
@@ -107,24 +132,22 @@ final class AnalysisQueue {
         analysis.analyzedAt = Date()
         analysis.failureReason = ""
         if let out, let read {
-            // Sauvegarde avant l'instantané pour qu'aucun identifiant ne soit temporaire.
-            try? context.save()
             analysis.usedOCR = read.usedOCR
             analysis.engine = out.engine
             analysis.extracted = out.document
             analysis.proposals = ProposalMatcher.proposals(for: out.document, category: category,
-                                                           existing: existingSnapshot(context))
+                                                           existing: existingSnapshot(context, catalog: catalog))
             analysis.state = .pending
         } else {
             analysis.state = .failed
             analysis.failureReason = failure ?? ""
             analysis.proposals = []
         }
-        try? context.save()
+        save(context)
     }
 
-    func existingSnapshot(_ context: ModelContext) -> ProposalMatcher.Existing {
-        try? context.save()
+    func existingSnapshot(_ context: ModelContext, catalog: MedicineCatalog?) -> ProposalMatcher.Existing {
+        save(context) // aucun identifiant temporaire dans l'instantané
         var e = ProposalMatcher.Existing()
         e.practitioners = ((try? context.fetch(FetchDescriptor<Practitioner>())) ?? []).map {
             .init(id: $0.persistentModelID, name: $0.name, specialty: $0.specialty, address: $0.address,
@@ -134,17 +157,19 @@ final class AnalysisQueue {
         e.events = events.map { .init(kind: $0.kind, date: $0.partialDate, title: $0.title) }
         e.allergies = events.filter { $0.kind == .allergy }.map(\.title)
         e.ongoingTreatments = ((try? context.fetch(FetchDescriptor<Treatment>())) ?? []).filter(\.isOngoing).map(\.name)
-        MedicineCatalogStore.shared.loadIfNeeded()
-        e.catalog = MedicineCatalogStore.shared.catalog
+        e.catalog = catalog
         return e
     }
 
     /// Retire les analyses des fichiers qui n'existent plus.
+    /// Sans effet si le dossier est illisible ou vide (disque absent, iCloud non synchronisé…).
     func pruneMissing(folder: MedicalFolder, context: ModelContext) {
+        guard folder.lastError == nil else { return }
+        let analyses = (try? context.fetch(FetchDescriptor<DocumentAnalysis>())) ?? []
+        guard !folder.allFiles.isEmpty || analyses.isEmpty else { return }
         let present = Set(folder.allFiles.map { folder.relativePath(of: $0) })
-        for a in (try? context.fetch(FetchDescriptor<DocumentAnalysis>())) ?? [] where !present.contains(a.relativePath) {
-            context.delete(a)
-        }
-        try? context.save()
+        for a in analyses where !present.contains(a.relativePath) { context.delete(a) }
+        save(context)
+        refreshPending(folder: folder, context: context)
     }
 }

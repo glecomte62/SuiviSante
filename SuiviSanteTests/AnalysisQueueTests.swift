@@ -102,6 +102,32 @@ final class AnalysisQueueTests: XCTestCase {
         XCTAssertEqual(all[0].fingerprint, "ancienne")
     }
 
+    func testStartSkipsDocumentAlreadyInFlight() async throws {
+        let folder = MedicalFolder(root: root)
+        let queue = AnalysisQueue(analyzer: DocumentAnalyzer(model: SlowModel()))
+        let url = root.appendingPathComponent("GENERALISTE/lettre.docx")
+        queue.start([url], folder: folder, context: context)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(queue.current, url)
+        queue.start([url], folder: folder, context: context)
+        XCTAssertEqual(queue.total, 1)
+        queue.stop()
+        await queue.waitUntilIdle()
+    }
+
+    func testPruneDoesNothingWhenFolderIsEmpty() async throws {
+        let folder = MedicalFolder(root: root)
+        let queue = AnalysisQueue(analyzer: DocumentAnalyzer(model: nil))
+        queue.start(queue.pending(folder: folder, context: context), folder: folder, context: context)
+        await queue.waitUntilIdle()
+        XCTAssertEqual(queue.pendingURLs.count, 0)
+        try FileManager.default.removeItem(at: root.appendingPathComponent("GENERALISTE"))
+        folder.rescan()
+        XCTAssertTrue(folder.allFiles.isEmpty)
+        queue.pruneMissing(folder: folder, context: context)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<DocumentAnalysis>()).count, 2)
+    }
+
     func testAutoAnalyzeDefaultsToTrue() {
         UserDefaults.standard.removeObject(forKey: "autoAnalyzeNewDocuments")
         XCTAssertTrue(AppSettings.autoAnalyzeNewDocuments)

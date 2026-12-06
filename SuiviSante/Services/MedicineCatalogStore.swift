@@ -35,27 +35,43 @@ final class MedicineCatalogStore {
 
     private init() {}
 
+    @ObservationIgnored private var loadTask: Task<MedicineCatalog?, Never>?
+
     /// Charge la liste la plus récente (téléchargée ou intégrée). Sans effet si déjà chargée.
     func loadIfNeeded() {
         guard catalog == nil else { return }
+        Task { _ = await loadedCatalog() }
+    }
+
+    /// Attend que la liste soit chargée (un seul chargement partagé entre les appels simultanés).
+    func loadedCatalog() async -> MedicineCatalog? {
+        if let catalog { return catalog }
+        if let loadTask { return await loadTask.value }
         let candidates = [Self.updatedFileURL, Bundle.main.url(forResource: Self.resourceName, withExtension: "lzfse")]
             .compactMap { $0 }
-        Task.detached(priority: .userInitiated) {
-            var best: MedicineCatalogFile?
-            var lastError: Error?
-            for url in candidates where FileManager.default.fileExists(atPath: url.path) {
-                do {
-                    let f = try MedicineCatalog.decode(Data(contentsOf: url))
-                    if best == nil || f.exportDate > best!.exportDate { best = f }
-                } catch { lastError = error }
+        let task = Task { () -> MedicineCatalog? in
+            let loaded = await Task.detached(priority: .userInitiated) { () -> (MedicineCatalog?, String?) in
+                var best: MedicineCatalogFile?
+                var lastError: Error?
+                for url in candidates where FileManager.default.fileExists(atPath: url.path) {
+                    do {
+                        let f = try MedicineCatalog.decode(Data(contentsOf: url))
+                        if best == nil || f.exportDate > best!.exportDate { best = f }
+                    } catch { lastError = error }
+                }
+                let message = best == nil ? (lastError?.localizedDescription ?? "liste introuvable") : nil
+                return (best.map(MedicineCatalog.init), message)
+            }.value
+            // Une mise à jour terminée entre-temps l'emporte.
+            if self.catalog == nil {
+                self.catalog = loaded.0
+                self.loadError = loaded.1
             }
-            let catalog = best.map(MedicineCatalog.init)
-            let message = best == nil ? (lastError?.localizedDescription ?? "liste introuvable") : nil
-            await MainActor.run {
-                self.catalog = catalog
-                self.loadError = message
-            }
+            self.loadTask = nil
+            return self.catalog
         }
+        loadTask = task
+        return await task.value
     }
 
     // MARK: Mise à jour depuis la base officielle
