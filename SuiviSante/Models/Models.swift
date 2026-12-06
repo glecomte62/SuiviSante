@@ -222,7 +222,9 @@ final class HealthEvent {
     var summary: String = ""
     var documentPath: String?
     /// « manual » ou « detected ».
-    var origin: String = "manual"
+    var origin: String = HealthEvent.manualOrigin
+    static let manualOrigin = "manual"
+    static let detectedOrigin = "detected"
     var practitioner: Practitioner?
 
     init(kind: HealthEventKind, date: PartialDate?, title: String) {
@@ -241,7 +243,7 @@ final class HealthEvent {
         set { year = newValue?.year; month = newValue?.month; day = newValue?.day }
     }
 
-    var isDetected: Bool { origin == "detected" }
+    var isDetected: Bool { origin == HealthEvent.detectedOrigin }
 }
 
 enum AnalysisState: String, Codable { case pending, validated, ignored, failed }
@@ -276,7 +278,7 @@ final class DocumentAnalysis {
     }
 
     var proposals: [Proposal] {
-        get { (try? JSONDecoder().decode([Proposal].self, from: proposalsData)) ?? [] }
+        get { ((try? JSONDecoder().decode([LossyProposal].self, from: proposalsData)) ?? []).compactMap(\.value) }
         set { proposalsData = (try? JSONEncoder().encode(newValue)) ?? Data() }
     }
 

@@ -42,4 +42,41 @@ final class HealthEventModelTests: XCTestCase {
         let back = try JSONDecoder().decode(Proposal.self, from: JSONEncoder().encode(p))
         XCTAssertEqual(back, p)
     }
+
+    func testProposalsArrayDecodesLossily() throws {
+        let good = try JSONEncoder().encode(Proposal(item: .event(EventDraft(kind: .exam, date: nil, title: "IRM", summary: "", practitionerRef: nil))))
+        let goodStr = String(decoding: good, as: UTF8.self)
+        let bad = #"{"id":"00000000-0000-0000-0000-000000000001","selected":true,"item":{"inconnu":{}}}"#
+        let a = DocumentAnalysis(relativePath: "X/doc.pdf", fingerprint: "1-2", engine: .rules)
+        a.proposalsData = Data("[\(goodStr),\(bad)]".utf8)
+        XCTAssertEqual(a.proposals.count, 1)
+    }
+
+    func testSameRelativePathUpserts() throws {
+        // @Attribute(.unique) : un second enregistrement du même document remplace le premier (upsert).
+        let container = try ModelContainer(for: Schema(SchemaModels.all),
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let ctx = container.mainContext
+        ctx.insert(DocumentAnalysis(relativePath: "X/doc.pdf", fingerprint: "1", engine: .rules))
+        try ctx.save()
+        ctx.insert(DocumentAnalysis(relativePath: "X/doc.pdf", fingerprint: "2", engine: .apple))
+        try ctx.save()
+        let all = try ctx.fetch(FetchDescriptor<DocumentAnalysis>())
+        XCTAssertEqual(all.count, 1)
+    }
+
+    func testPractitionerIdentifierRoundTrip() throws {
+        let container = try ModelContainer(for: Schema(SchemaModels.all),
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let ctx = container.mainContext
+        let pr = Practitioner(name: "Dr Test")
+        ctx.insert(pr)
+        try ctx.save()
+        let draft = PractitionerDraft(ref: "p1", existingID: pr.persistentModelID, existingName: nil, name: "Dr Test")
+        let back = try JSONDecoder().decode(PractitionerDraft.self, from: JSONEncoder().encode(draft))
+        let id = try XCTUnwrap(back.existingID)
+        let found = try ctx.fetch(FetchDescriptor<Practitioner>(predicate: #Predicate { $0.persistentModelID == id }))
+        XCTAssertEqual(found.count, 1)
+        XCTAssertEqual(found.first?.persistentModelID, pr.persistentModelID)
+    }
 }

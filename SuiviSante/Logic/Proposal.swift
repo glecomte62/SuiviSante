@@ -4,7 +4,7 @@ import SwiftData
 /// Référence locale d'un praticien dans un lot de propositions (« author », « p1 »…).
 typealias PractitionerRef = String
 
-struct PractitionerDraft: Codable, Hashable {
+struct PractitionerDraft: Codable, Hashable, Sendable {
     var ref: PractitionerRef
     /// Praticien existant à compléter ; nil = nouveau praticien.
     var existingID: PersistentIdentifier?
@@ -17,7 +17,7 @@ struct PractitionerDraft: Codable, Hashable {
     var isNew: Bool { existingID == nil && existingName == nil }
 }
 
-struct EventDraft: Codable, Hashable {
+struct EventDraft: Codable, Hashable, Sendable {
     var kind: HealthEventKind
     var date: PartialDate?
     var title: String
@@ -25,7 +25,7 @@ struct EventDraft: Codable, Hashable {
     var practitionerRef: PractitionerRef?
 }
 
-struct TreatmentDraft: Codable, Hashable {
+struct TreatmentDraft: Codable, Hashable, Sendable {
     var name: String
     var dosage: String = ""
     var frequency: String = ""
@@ -36,20 +36,20 @@ struct TreatmentDraft: Codable, Hashable {
     var practitionerRef: PractitionerRef?
 }
 
-struct ReminderDraft: Codable, Hashable {
+struct ReminderDraft: Codable, Hashable, Sendable {
     var title: String
     var due: Date
     var practitionerRef: PractitionerRef?
 }
 
-struct AppointmentDraft: Codable, Hashable {
+struct AppointmentDraft: Codable, Hashable, Sendable {
     var reason: String
     var date: Date
     var practitionerRef: PractitionerRef?
 }
 
-struct Proposal: Codable, Hashable, Identifiable {
-    enum Item: Codable, Hashable {
+struct Proposal: Codable, Hashable, Identifiable, Sendable {
+    enum Item: Codable, Hashable, Sendable {
         case event(EventDraft)
         case practitioner(PractitionerDraft)
         case treatment(TreatmentDraft)
@@ -129,4 +129,10 @@ extension Proposal {
         selected = try c.decodeIfPresent(Bool.self, forKey: .selected) ?? true
         item = try c.decode(Item.self, forKey: .item)
     }
+}
+
+/// Enveloppe permettant de sauter les propositions illisibles sans perdre tout le tableau.
+struct LossyProposal: Decodable {
+    let value: Proposal?
+    init(from decoder: Decoder) throws { value = try? Proposal(from: decoder) }
 }
