@@ -47,4 +47,22 @@ final class PartialDateTests: XCTestCase {
         XCTAssertNotNil(d.exactDate)
         XCTAssertNil(PartialDate(year: 2019)!.exactDate)
     }
+
+    func testRobustness() {
+        XCTAssertEqual(PartialDate.all(in: "Le 31/02/2019"), [])
+        XCTAssertEqual(PartialDate.all(in: "le 12 mars 2019"), [PartialDate(year: 2019, month: 3, day: 12)!])
+        XCTAssertEqual(PartialDate.first(in: "Examen du 2019-03-12"), PartialDate(year: 2019, month: 3, day: 12))
+        XCTAssertEqual(PartialDate.first(in: "AOÛT 2020"), PartialDate(year: 2020, month: 8))
+        XCTAssertEqual(PartialDate.all(in: "en ２０１９ et ２０１９年 12/０３/2019"), [])
+        XCTAssertEqual(PartialDate.fromFileName("scan_２０２１-０６-１５.pdf"), nil)
+    }
+
+    func testDecodingValidates() throws {
+        let bad = Data(#"{"year":2019,"month":13}"#.utf8)
+        XCTAssertThrowsError(try JSONDecoder().decode(PartialDate.self, from: bad))
+        let dayOnly = Data(#"{"year":2019,"day":4}"#.utf8)
+        XCTAssertThrowsError(try JSONDecoder().decode(PartialDate.self, from: dayOnly))
+        let d = PartialDate(year: 2019, month: 3, day: 12)!
+        XCTAssertEqual(try JSONDecoder().decode(PartialDate.self, from: JSONEncoder().encode(d)), d)
+    }
 }
