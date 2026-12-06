@@ -1,5 +1,6 @@
 import AppKit
 import PDFKit
+import Vision
 import XCTest
 @testable import SuiviSante
 
@@ -62,6 +63,56 @@ final class DocumentReaderTests: XCTestCase {
         let r = try await DocumentReader.read(url)
         XCTAssertTrue(r.usedOCR)
         XCTAssertTrue(r.text.contains("12 mars 2019"), r.text)
+    }
+
+    func testOrientedJPEG() async throws {
+        let cg = textImage().cgImage(forProposedRect: nil, context: nil, hints: nil)!
+        // pixels stockés = image droite tournée de 90° anti-horaire ; orientation EXIF 6 la redresse
+        let ctx = CGContext(data: nil, width: 300, height: 1400, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.translateBy(x: 300, y: 0)
+        ctx.rotate(by: .pi / 2)
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 1400, height: 300))
+        let url = dir.appendingPathComponent("orientee.jpg")
+        let dest = CGImageDestinationCreateWithURL(url as CFURL, "public.jpeg" as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, ctx.makeImage()!, [kCGImagePropertyOrientation: 6] as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+        let r = try await DocumentReader.read(url)
+        XCTAssertTrue(r.text.localizedCaseInsensitiveContains("Fictive"), r.text)
+    }
+
+    func testRotatedScannedPDF() async throws {
+        let cg = textImage().cgImage(forProposedRect: nil, context: nil, hints: nil)!
+        // contenu tourné de 90° anti-horaire ; la rotation de page à 90° le redresse à l'affichage
+        let raw = writePDF("tournee-brut.pdf") { ctx in
+            ctx.translateBy(x: 300, y: 100)
+            ctx.rotate(by: .pi / 2)
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 595, height: 128))
+        }
+        let doc = PDFDocument(url: raw)!
+        doc.page(at: 0)!.rotation = 90
+        let url = dir.appendingPathComponent("tournee.pdf")
+        XCTAssertTrue(doc.write(to: url))
+        let rendered = DocumentReader.render(PDFDocument(url: url)!.page(at: 0)!)!
+        XCTAssertGreaterThan(rendered.width, rendered.height * 1)  // 842 x 595 : largeur/hauteur échangées
+        let r = try await DocumentReader.read(url)
+        XCTAssertTrue(r.usedOCR)
+        XCTAssertTrue(r.text.localizedCaseInsensitiveContains("Fictive"), r.text)
+    }
+
+    func testPasswordProtectedPDF() async throws {
+        let plain = writePDF("clair.pdf") { _ in
+            (self.sentence as NSString).draw(at: NSPoint(x: 40, y: 700), withAttributes: [.font: NSFont.systemFont(ofSize: 14)])
+        }
+        let url = dir.appendingPathComponent("protege.pdf")
+        XCTAssertTrue(PDFDocument(url: plain)!.write(to: url, withOptions: [.userPasswordOption: "x", .ownerPasswordOption: "y"]))
+        do { _ = try await DocumentReader.read(url); XCTFail() } catch DocumentReader.ReadError.passwordProtected {}
+    }
+
+    func testOCRLanguagesNeverEmpty() {
+        let langs = DocumentReader.recognitionLanguages(for: RecognizeTextRequest())
+        XCTAssertFalse(langs.isEmpty)
     }
 
     func testDocx() async throws {
