@@ -4,6 +4,12 @@ import SwiftData
 /// Référence locale d'un praticien dans un lot de propositions (« author », « p1 »…).
 typealias PractitionerRef = String
 
+/// Références communes à l'appariement et à l'application des propositions.
+enum PractitionerRefs {
+    /// Praticien auteur du document.
+    static let author: PractitionerRef = "author"
+}
+
 struct PractitionerDraft: Codable, Hashable, Sendable {
     var ref: PractitionerRef
     /// Praticien existant à compléter ; nil = nouveau praticien.

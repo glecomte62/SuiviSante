@@ -136,7 +136,7 @@ final class AnalysisQueue {
             analysis.engine = out.engine
             analysis.extracted = out.document
             analysis.proposals = ProposalMatcher.proposals(for: out.document, category: category,
-                                                           existing: existingSnapshot(context, catalog: catalog))
+                                                           existing: existingSnapshot(context, catalog: catalog, documentPath: rel))
             analysis.state = .pending
         } else {
             analysis.state = .failed
@@ -146,7 +146,8 @@ final class AnalysisQueue {
         save(context)
     }
 
-    func existingSnapshot(_ context: ModelContext, catalog: MedicineCatalog?) -> ProposalMatcher.Existing {
+    func existingSnapshot(_ context: ModelContext, catalog: MedicineCatalog?,
+                          documentPath: String? = nil) -> ProposalMatcher.Existing {
         save(context) // aucun identifiant temporaire dans l'instantané
         var e = ProposalMatcher.Existing()
         e.practitioners = ((try? context.fetch(FetchDescriptor<Practitioner>())) ?? []).map {
@@ -156,7 +157,11 @@ final class AnalysisQueue {
         let events = (try? context.fetch(FetchDescriptor<HealthEvent>())) ?? []
         e.events = events.map { .init(kind: $0.kind, date: $0.partialDate, title: $0.title) }
         e.allergies = events.filter { $0.kind == .allergy }.map(\.title)
-        e.ongoingTreatments = ((try? context.fetch(FetchDescriptor<Treatment>())) ?? []).filter(\.isOngoing).map(\.name)
+        let treatments = (try? context.fetch(FetchDescriptor<Treatment>())) ?? []
+        e.ongoingTreatments = treatments.filter(\.isOngoing).map(\.name)
+        if let documentPath { e.documentTreatments = treatments.filter { $0.documentPath == documentPath }.map(\.name) }
+        e.reminders = ((try? context.fetch(FetchDescriptor<Reminder>())) ?? []).map { .init(text: $0.title, date: $0.dueDate) }
+        e.appointments = ((try? context.fetch(FetchDescriptor<Appointment>())) ?? []).map { .init(text: $0.reason, date: $0.date) }
         e.catalog = catalog
         return e
     }

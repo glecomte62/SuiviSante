@@ -132,4 +132,21 @@ final class AnalysisQueueTests: XCTestCase {
         UserDefaults.standard.removeObject(forKey: "autoAnalyzeNewDocuments")
         XCTAssertTrue(AppSettings.autoAnalyzeNewDocuments)
     }
+
+    func testSnapshotCarriesRemindersAppointmentsAndDocumentTreatments() throws {
+        let day = PartialDate(year: 2024, month: 3, day: 1)!.sortDate
+        context.insert(Reminder(title: "Contrôle", dueDate: day))
+        context.insert(Appointment(date: day, reason: "Échographie"))
+        let t = Treatment(name: "Médicament Fictif")
+        t.documentPath = "GENERALISTE/lettre.docx"
+        t.end = day // terminé
+        context.insert(t)
+        let other = Treatment(name: "Autre Fictif")
+        other.documentPath = "GENERALISTE/autre.docx"
+        context.insert(other)
+        let snap = AnalysisQueue().existingSnapshot(context, catalog: nil, documentPath: "GENERALISTE/lettre.docx")
+        XCTAssertEqual(snap.reminders.map(\.text), ["Contrôle"])
+        XCTAssertEqual(snap.appointments.map(\.text), ["Échographie"])
+        XCTAssertEqual(snap.documentTreatments, ["Médicament Fictif"])
+    }
 }

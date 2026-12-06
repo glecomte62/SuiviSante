@@ -106,7 +106,7 @@ enum ProposalApplier {
         let info = try context.fetch(FetchDescriptor<DocumentInfo>(predicate: #Predicate { $0.relativePath == path })).first
             ?? { let i = DocumentInfo(relativePath: path); context.insert(i); return i }()
         if info.date == nil { info.date = analysis.extracted?.date?.exactDate }
-        if info.practitioner == nil { info.practitioner = practitioners["author"] }
+        if info.practitioner == nil { info.practitioner = practitioners[PractitionerRefs.author] }
 
         analysis.state = .validated
         return createdSchedule

@@ -210,4 +210,30 @@ final class ProposalMatcherTests: XCTestCase {
         XCTAssertEqual(ProposalMatcher.rematchPractitioners(ps, existing: two)[0].item, ps[0].item)
         XCTAssertEqual(ProposalMatcher.rematchPractitioners(ps, existing: [])[0].item, ps[0].item)
     }
+
+    func testExistingReminderAppointmentAndDocumentTreatmentAreNotReproposed() {
+        var ctx = ProposalMatcher.Existing()
+        let cal = PartialDate.calendar
+        let docDate = PartialDate(year: 2024, month: 3, day: 1)!.sortDate
+        ctx.reminders = [.init(text: "contrôle", date: cal.date(byAdding: .day, value: 180, to: docDate)!)]
+        ctx.appointments = [.init(text: "ÉCHOGRAPHIE", date: PartialDate(year: 2024, month: 4, day: 2)!.sortDate)]
+        ctx.documentTreatments = ["médicament fictif 5 mg"]
+        let p = ProposalMatcher.proposals(for: doc(), category: "GENERALISTE", existing: ctx, now: now)
+        XCTAssertFalse(p.contains { if case .reminder = $0.item { true } else { false } })
+        XCTAssertFalse(p.contains { if case .appointment = $0.item { true } else { false } })
+        XCTAssertFalse(p.contains { if case .treatment = $0.item { true } else { false } })
+    }
+
+    func testLabFolderNilDatesDoNotBlock() {
+        var d = ExtractedDocument()
+        d.date = nil
+        var ctx = ProposalMatcher.Existing()
+        ctx.events = [.init(kind: .exam, date: nil, title: "Prise de sang")]
+        let p = ProposalMatcher.proposals(for: d, category: "ANALYSES SANG", existing: ctx, now: now)
+        XCTAssertEqual(p.filter { if case .event = $0.item { true } else { false } }.count, 1)
+        ctx.events = [.init(kind: .exam, date: PartialDate(year: 2024, month: 3, day: 1), title: "Prise de sang")]
+        d.date = PartialDate(year: 2024, month: 3, day: 1)
+        let q = ProposalMatcher.proposals(for: d, category: "ANALYSES SANG", existing: ctx, now: now)
+        XCTAssertTrue(q.filter { if case .event = $0.item { true } else { false } }.isEmpty)
+    }
 }

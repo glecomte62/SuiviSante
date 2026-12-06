@@ -15,7 +15,17 @@ enum ProposalMatcher {
         var title: String
     }
 
+    /// Rappel ou rendez-vous existant : intitulé / motif et date.
+    struct FollowUpSnapshot {
+        var text: String
+        var date: Date
+    }
+
     struct Existing {
+        var reminders: [FollowUpSnapshot] = []
+        var appointments: [FollowUpSnapshot] = []
+        /// Noms de tous les traitements (en cours ou terminés) déjà liés au document analysé.
+        var documentTreatments: [String] = []
         var practitioners: [PractitionerSnapshot] = []
         var events: [EventSnapshot] = []
         var allergies: [String] = []
@@ -42,8 +52,8 @@ enum ProposalMatcher {
         // Praticien auteur
         var authorRef: PractitionerRef?
         if let a = doc.author, !ExtractionMerger.practitionerKey(a.name).isEmpty {
-            authorRef = "author"
-            out.append(practitionerProposal(a, ref: "author", existing: existing.practitioners))
+            authorRef = PractitionerRefs.author
+            out.append(practitionerProposal(a, ref: PractitionerRefs.author, existing: existing.practitioners))
         }
 
         // Événements
@@ -57,7 +67,7 @@ enum ProposalMatcher {
         for e in events {
             if limited {
                 // Dossiers analyses / vaccins : seul un événement de même type et de date identique bloque.
-                guard !existing.events.contains(where: { $0.kind == e.kind && $0.date == e.date }) else { continue }
+                guard !existing.events.contains(where: { $0.kind == e.kind && $0.date != nil && e.date != nil && $0.date == e.date }) else { continue }
             } else {
                 guard !existing.events.contains(where: { matchesExisting(e, $0) }) else { continue }
             }
@@ -82,6 +92,7 @@ enum ProposalMatcher {
 
         // Traitements
         let ongoing = Set(existing.ongoingTreatments.map(TextNormalizer.key))
+            .union(existing.documentTreatments.map(TextNormalizer.key))
         var seenMedications = Set<String>()
         for m in doc.medications where !blank(m.name) {
             let nameKey = TextNormalizer.key(m.name)
@@ -112,16 +123,21 @@ enum ProposalMatcher {
 
         // Suivis
         var seenFollowUps = Set<String>()
+        func alreadyExists(_ list: [FollowUpSnapshot], _ reason: String, _ date: Date) -> Bool {
+            let key = TextNormalizer.key(reason)
+            return list.contains { TextNormalizer.key($0.text) == key && calendar.isDate($0.date, inSameDayAs: date) }
+        }
         for f in doc.followUps where !blank(f.reason) {
             if let exact = f.date?.exactDate {
                 let at = calendar.date(bySettingHour: appointmentHour, minute: 0, second: 0, of: exact) ?? exact
-                guard seenFollowUps.insert("\(TextNormalizer.key(f.reason))|\(at.timeIntervalSince1970)").inserted else { continue }
+                guard !alreadyExists(existing.appointments, f.reason, at),
+                      seenFollowUps.insert("\(TextNormalizer.key(f.reason))|\(at.timeIntervalSince1970)").inserted else { continue }
                 out.append(Proposal(selected: at >= now,
                                     item: .appointment(AppointmentDraft(reason: f.reason, date: at, practitionerRef: authorRef))))
             } else {
                 let due: Date?
                 if let n = f.afterDays { due = calendar.date(byAdding: .day, value: n, to: docDate) } else { due = f.date?.sortDate }
-                guard let due,
+                guard let due, !alreadyExists(existing.reminders, f.reason, due),
                       seenFollowUps.insert("\(TextNormalizer.key(f.reason))|\(due.timeIntervalSince1970)").inserted else { continue }
                 out.append(Proposal(selected: due >= now,
                                     item: .reminder(ReminderDraft(title: f.reason, due: due, practitionerRef: authorRef))))
