@@ -30,7 +30,8 @@ enum RuleBasedAnalyzer {
     /// Spécialité déduite du nom de catégorie (clé normalisée contenue dans le nom).
     static let categorySpecialties: [(String, String)] = [
         ("generaliste", "Médecin généraliste"), ("dentiste", "Dentiste"), ("dermato", "Dermatologue"),
-        ("orl", "ORL"), ("ortho", "Orthopédiste"), ("psychiatre", "Psychiatre"), ("psycholog", "Psychologue"),
+        ("orl ", "ORL"), ("orthodont", "Orthodontiste"), ("orthophon", "Orthophoniste"),
+        ("ortho", "Orthopédiste"), ("psychiatre", "Psychiatre"), ("psycholog", "Psychologue"),
         ("cardio", "Cardiologue"), ("ophtalmo", "Ophtalmologue"), ("lunette", "Ophtalmologue"),
         ("kine", "Kinésithérapeute"), ("gyneco", "Gynécologue"), ("pediatre", "Pédiatre"),
     ]
@@ -43,10 +44,13 @@ enum RuleBasedAnalyzer {
     ]
 
     private static let recipientMarkers: Set<String> = [
-        "cher", "chere", "au", "aux", "copie", "cc", "attention", "traitant", "par", "destinataire",
+        "cher", "chere", "au", "aux", "copie", "cc", "attention", "traitant", "destinataire",
+    ]
+    private static let recipientBigrams: Set<String> = [
+        "adresse par", "envoye par", "refere par", "demande par", "prescrit par",
     ]
     private static let nameStopWords: Set<String> = {
-        var set: Set<String> = ["tel", "gsm", "inami", "cabinet", "service", "clinique", "hopital", "cordialement"]
+        var set: Set<String> = ["tel", "gsm", "inami", "cabinet", "service", "clinique", "hopital", "cordialement", "medecin", "specialiste"]
         for (word, _) in specialtyWords { set.formUnion(word.split(separator: " ").map(String.init)) }
         return set
     }()
@@ -55,7 +59,7 @@ enum RuleBasedAnalyzer {
     private static let authorRegex: NSRegularExpression = {
         let tok = #"(?:[A-ZÀ-Ý]\.|[A-ZÀ-Ý][\p{L}'’-]+)"#
         let part = "(?:de|du|van|von|der|den|le|la)"
-        let title = #"(?i:\b(?:prof(?:esseur)?\.?[ \t]+)?(?:dr|docteur)\b\.?)"#
+        let title = #"(?i:\b(?:(?:prof(?:esseur)?\.?[ \t]+)?(?:dr|docteur)|prof(?:esseur)?)\b\.?)"#
         return try! NSRegularExpression(pattern: "\(title)[ \t]+(\(tok)(?:[ \t]+(?:\(tok)|\(part)(?=[ \t]+[A-ZÀ-Ý]))){0,3})")
     }()
     private static let phoneRegex = try! NSRegularExpression(
@@ -63,6 +67,11 @@ enum RuleBasedAnalyzer {
     private static let emailRegex = try! NSRegularExpression(pattern: #"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}"#,
                                                              options: .caseInsensitive)
     private static let dateShape = try! NSRegularExpression(pattern: #"^[0-9]{2}[./ -][0-9]{2}[./ -][0-9]{2,4}$"#)
+    private static let embeddedDates = [
+        try! NSRegularExpression(pattern: #"[0-9]{2}[./ -][0-9]{2}[./ -](?:19|20)[0-9]{2}"#),
+        try! NSRegularExpression(pattern: #"(?<![0-9])(?<![0-9][./-])[0-9]{2}[./-][0-9]{2}[./-][0-9]{2}(?![0-9]|[./-][0-9])"#),
+    ]
+    private static let bornRegex = try! NSRegularExpression(pattern: #"\bnée?[ \t]+le\b"#, options: .caseInsensitive)
     private static let companyShape = try! NSRegularExpression(pattern: #"^0[0-9]{3}[./ -][0-9]{3}[./ -][0-9]{3}$"#)
 
     // MARK: - Point d'entrée
@@ -75,7 +84,7 @@ enum RuleBasedAnalyzer {
         doc.date = PartialDate.first(in: withoutBirthLines(text)) ?? PartialDate.fromFileName(fileName)
         if let found = findAuthor(in: text) {
             var p = ExtractedPractitioner(name: found.name)
-            p.specialty = findSpecialty(in: text, after: found.end) ?? categorySpecialty(catKey) ?? ""
+            p.specialty = findSpecialty(in: text, from: found.location) ?? categorySpecialty(catKey) ?? ""
             p.phone = findPhone(in: text, near: found.end) ?? ""
             p.email = pickNear(matches(emailRegex, in: text), after: found.end) ?? ""
             doc.author = p
@@ -109,15 +118,17 @@ enum RuleBasedAnalyzer {
     }
 
     private static func categorySpecialty(_ catKey: String) -> String? {
-        categorySpecialties.first { hasWordPrefix(catKey, $0.0) }?.1
+        categorySpecialties.first { hasWordPrefix(catKey + " ", $0.0) }?.1
     }
 
     // MARK: - Date
 
     private static func withoutBirthLines(_ text: String) -> String {
-        text.split(separator: "\n", omittingEmptySubsequences: false).filter { line in
-            let k = TextNormalizer.key(String(line))
-            return !["ne le", "nee le", "naissance", "ddn"].contains { hasWord(k, $0) }
+        text.components(separatedBy: .newlines).filter { line in
+            let range = NSRange(location: 0, length: (line as NSString).length)
+            if bornRegex.firstMatch(in: line, range: range) != nil { return false }
+            let k = TextNormalizer.key(line)
+            return !["naissance", "ddn"].contains { hasWord(k, $0) }
         }.joined(separator: "\n")
     }
 
@@ -159,16 +170,17 @@ enum RuleBasedAnalyzer {
     private static func isRecipient(_ ns: NSString, before location: Int) -> Bool {
         let start = max(0, location - 40)
         var window = ns.substring(with: NSRange(location: start, length: location - start))
-        if let nl = window.lastIndex(of: "\n") { window = String(window[window.index(after: nl)...]) }
-        let tokens = TextNormalizer.key(window).split(separator: " ").suffix(2)
-        return tokens.contains { recipientMarkers.contains(String($0)) }
+        window = window.components(separatedBy: .newlines).last ?? window
+        let tokens = TextNormalizer.key(window).split(separator: " ").map(String.init).suffix(3)
+        if tokens.suffix(2).contains(where: { recipientMarkers.contains($0) }) { return true }
+        return zip(tokens, tokens.dropFirst()).contains { recipientBigrams.contains($0 + " " + $1) }
     }
 
-    private static func findSpecialty(in text: String, after end: Int) -> String? {
+    private static func findSpecialty(in text: String, from start: Int) -> String? {
         let ns = text as NSString
-        let len = min(150, ns.length - end)
+        let len = min(150, ns.length - start)
         guard len > 0 else { return nil }
-        let window = " " + TextNormalizer.key(ns.substring(with: NSRange(location: end, length: len))) + " "
+        let window = " " + TextNormalizer.key(ns.substring(with: NSRange(location: start, length: len))) + " "
         var best: (pos: Int, label: String)?
         for (word, label) in specialtyWords {
             for suffix in ["", "s"] {
@@ -196,6 +208,7 @@ enum RuleBasedAnalyzer {
         let range = NSRange(location: 0, length: (value as NSString).length)
         if dateShape.firstMatch(in: value, range: range) != nil { return false }
         if companyShape.firstMatch(in: value, range: range) != nil { return false }
+        if embeddedDates.contains(where: { $0.firstMatch(in: value, range: range) != nil }) { return false }
         var digits = value.filter { $0.isASCII && $0.isNumber }
         digits = value.hasPrefix("+") ? String(digits.dropFirst(2)) : String(digits.dropFirst(1))
         return (8...9).contains(digits.count)

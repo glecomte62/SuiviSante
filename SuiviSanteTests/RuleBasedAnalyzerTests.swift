@@ -87,6 +87,37 @@ final class RuleBasedAnalyzerTests: XCTestCase {
         let doc = run("Patient né le 12/03/1960\nBruxelles, le 05/04/2024")
         XCTAssertEqual(doc.date, PartialDate(year: 2024, month: 4, day: 5))
     }
+
+    func testWrittenByIsNotRecipient() {
+        XCTAssertEqual(run("Compte rendu rédigé par le Dr Anne Modèle").author?.name, "Anne Modèle")
+        XCTAssertEqual(run("Adressé par le Dr Luc Autre\r\nDr Anne Modèle").author?.name, "Anne Modèle")
+    }
+
+    func testPhoneRejectsEmbeddedDate() {
+        XCTAssertNil(run("Dr Paul Exemple\nLe 05/03/2024 14:30").author?.phone.nilIfEmpty)
+        XCTAssertNil(run("Dr Paul Exemple\nLe 05/03/24 14:30").author?.phone.nilIfEmpty)
+        XCTAssertEqual(run("Dr Paul Exemple\nTél 02.12.34.56.78").author?.phone, "02.12.34.56.78")
+    }
+
+    func testSpecialtyInsideNameLine() {
+        XCTAssertEqual(run("Dr Paul Exemple Cardiologue").author?.specialty, "Cardiologue")
+    }
+
+    func testBirthFilterIsPrecise() {
+        XCTAssertEqual(run("il ne le tolère pas, le 05/04/2024").date, PartialDate(year: 2024, month: 4, day: 5))
+        XCTAssertEqual(run("Née le 01/01/1980\nDDN 02/02/1980\nLe 05/04/2024").date,
+                       PartialDate(year: 2024, month: 4, day: 5))
+    }
+
+    func testProfessorWithoutDoctorAndCategories() {
+        XCTAssertEqual(run("Professeur Jeanne Fictive").author?.name, "Jeanne Fictive")
+        XCTAssertEqual(run("Prof. Luc Fictif").author?.name, "Luc Fictif")
+        XCTAssertEqual(run("Dr Paul Exemple", category: "ORTHODONTIE").author?.specialty, "Orthodontiste")
+        XCTAssertEqual(run("Dr Paul Exemple", category: "ORTHOPHONISTE").author?.specialty, "Orthophoniste")
+        XCTAssertEqual(run("Dr Paul Exemple", category: "ORL").author?.specialty, "ORL")
+        XCTAssertEqual(run("Dr Paul Exemple", category: "WORLD").author?.specialty, "")
+        XCTAssertEqual(run("Dr Paul Exemple médecin").author?.name, "Paul Exemple")
+    }
 }
 
 private extension String {
