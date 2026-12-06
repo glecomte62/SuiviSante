@@ -138,6 +138,26 @@ enum ProposalMatcher {
         return entry
     }
 
+    /// Rapproche les brouillons « nouveau praticien » des praticiens désormais existants (créés depuis
+    /// l'analyse) quand la correspondance est unique ; les autres propositions sont inchangées.
+    static func rematchPractitioners(_ proposals: [Proposal], existing: [PractitionerSnapshot]) -> [Proposal] {
+        proposals.map { p in
+            guard case .practitioner(let d) = p.item, d.isNew else { return p }
+            let candidates = existing.filter { ExtractionMerger.samePractitioner($0.name, d.name) }
+            guard candidates.count == 1, let m = candidates.first else { return p }
+            let nd = PractitionerDraft(ref: d.ref, existingID: m.id, existingName: m.name, name: m.name,
+                                       specialty: m.specialty.isEmpty ? d.specialty : "",
+                                       address: m.address.isEmpty ? d.address : "",
+                                       phone: m.phone.isEmpty ? d.phone : "",
+                                       email: m.email.isEmpty ? d.email : "")
+            var out = p
+            let hasNew = ![nd.specialty, nd.address, nd.phone, nd.email].allSatisfy(\.isEmpty)
+            out.selected = p.selected && hasNew
+            out.item = .practitioner(nd)
+            return out
+        }
+    }
+
     private static func practitionerProposal(_ a: ExtractedPractitioner, ref: PractitionerRef,
                                              existing: [PractitionerSnapshot]) -> Proposal {
         let candidates = existing.filter { ExtractionMerger.samePractitioner($0.name, a.name) }

@@ -83,6 +83,31 @@ final class ProposalApplierTests: XCTestCase {
         XCTAssertEqual(try context.fetch(FetchDescriptor<HealthEvent>()).first?.practitioner, existing)
     }
 
+    func testSameNewPractitionerInTwoAnalysesCreatedOnce() throws {
+        for (name, phone) in [("Jeanne Fictive", ""), ("FICTIVE Jeanne", "0102030405")] {
+            let a = analysis([
+                .practitioner(PractitionerDraft(ref: "author", name: name, phone: phone)),
+                .event(EventDraft(kind: .consultation, date: nil, title: "C", summary: "", practitionerRef: "author")),
+            ])
+            try ProposalApplier.apply(a, in: context)
+        }
+        let ps = try context.fetch(FetchDescriptor<Practitioner>())
+        XCTAssertEqual(ps.count, 1)
+        XCTAssertEqual(ps[0].phone, "0102030405")
+        let events = try context.fetch(FetchDescriptor<HealthEvent>())
+        XCTAssertEqual(events.count, 2)
+        XCTAssertTrue(events.allSatisfy { $0.practitioner == ps[0] })
+    }
+
+    func testNewPractitionerAmbiguousStillCreated() throws {
+        context.insert(Practitioner(name: "Jeanne Marie Fictive"))
+        context.insert(Practitioner(name: "Jeanne Anne Fictive"))
+        try context.save()
+        let a = analysis([.practitioner(PractitionerDraft(ref: "author", name: "Dr Jeanne Fictive"))])
+        try ProposalApplier.apply(a, in: context)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<Practitioner>()).count, 3)
+    }
+
     func testDeletedExistingPractitionerDoesNotCrashAndIsRecreated() throws {
         let gone = Practitioner(name: "Jeanne Fictive", specialty: "Cardiologue")
         context.insert(gone)

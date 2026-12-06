@@ -114,7 +114,11 @@ private struct AnalysisDetail: View {
     }
 
     private func reload() {
-        loaded = analysis.proposals
+        let snapshots = ((try? context.fetch(FetchDescriptor<Practitioner>())) ?? []).map {
+            ProposalMatcher.PractitionerSnapshot(id: $0.persistentModelID, name: $0.name, specialty: $0.specialty,
+                                                 address: $0.address, phone: $0.phone, email: $0.email)
+        }
+        loaded = ProposalMatcher.rematchPractitioners(analysis.proposals, existing: snapshots)
         proposals = loaded
         extracted = analysis.extracted
         staleBanner = false

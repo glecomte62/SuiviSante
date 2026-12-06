@@ -26,11 +26,14 @@ enum ProposalApplier {
            let found = try context.fetch(FetchDescriptor<Practitioner>(predicate: #Predicate { $0.persistentModelID == id })).first {
             return found
         }
-        guard d.existingID != nil || d.existingName != nil else { return nil }
-        let wanted = d.existingName ?? d.name
-        // Correspondance par nom seulement si elle est sans ambiguïté.
-        let matches = try context.fetch(FetchDescriptor<Practitioner>()).filter { ExtractionMerger.samePractitioner($0.name, wanted) }
-        return matches.count == 1 ? matches[0] : nil
+        let all = try context.fetch(FetchDescriptor<Practitioner>())
+        // Correspondance par nom seulement si elle est sans ambiguïté. Un brouillon « nouveau » est aussi
+        // rapproché des praticiens créés depuis l'analyse (même médecin cité dans plusieurs documents).
+        for wanted in [d.existingName, d.name].compactMap({ $0 }) {
+            let matches = all.filter { ExtractionMerger.samePractitioner($0.name, wanted) }
+            if matches.count == 1 { return matches[0] }
+        }
+        return nil
     }
 
     /// Retourne vrai si un rappel ou un rendez-vous a été créé.

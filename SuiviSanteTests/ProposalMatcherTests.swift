@@ -187,4 +187,27 @@ final class ProposalMatcherTests: XCTestCase {
         XCTAssertEqual(ProposalMatcher.days(in: "2 ans"), 730)
         XCTAssertNil(ProposalMatcher.days(in: "5000 jours"))
     }
+
+    func testRematchPractitioners() {
+        let draft = PractitionerDraft(ref: "author", name: "Dr Jeanne Fictive", specialty: "Cardiologue", phone: "0102030405")
+        let ps = [Proposal(item: .practitioner(draft)),
+                  Proposal(item: .event(EventDraft(kind: .consultation, date: nil, title: "C", summary: "", practitionerRef: "author")))]
+        let one = [ProposalMatcher.PractitionerSnapshot(id: nil, name: "Jeanne Fictive", specialty: "Cardiologue",
+                                                        address: "", phone: "", email: "")]
+        let out = ProposalMatcher.rematchPractitioners(ps, existing: one)
+        guard case .practitioner(let d) = out[0].item else { return XCTFail() }
+        XCTAssertEqual(d.existingName, "Jeanne Fictive")
+        XCTAssertEqual(d.specialty, "")
+        XCTAssertEqual(d.phone, "0102030405")
+        XCTAssertTrue(out[0].selected)
+        XCTAssertEqual(out[1].item, ps[1].item)
+
+        var full = one; full[0].phone = "0999"
+        let out2 = ProposalMatcher.rematchPractitioners(ps, existing: full)
+        XCTAssertFalse(out2[0].selected, "rien à compléter")
+
+        let two = one + [.init(id: nil, name: "Jeanne Anne Fictive", specialty: "", address: "", phone: "", email: "")]
+        XCTAssertEqual(ProposalMatcher.rematchPractitioners(ps, existing: two)[0].item, ps[0].item)
+        XCTAssertEqual(ProposalMatcher.rematchPractitioners(ps, existing: [])[0].item, ps[0].item)
+    }
 }
