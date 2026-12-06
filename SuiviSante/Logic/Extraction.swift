@@ -129,3 +129,81 @@ struct ExtractedDocument: Codable, Hashable, Sendable {
     var followUps: [ExtractedFollowUp] = []
     var summary: String = ""
 }
+
+// MARK: - Décodage tolérant (JSON persisté : champs ou cas futurs ne doivent pas bloquer les anciennes lignes)
+
+extension HealthEventKind {
+    init(from decoder: Decoder) throws {
+        let raw = (try? decoder.singleValueContainer().decode(String.self)) ?? ""
+        self = HealthEventKind(rawValue: raw) ?? .other
+    }
+}
+
+extension DocumentKind {
+    init(from decoder: Decoder) throws {
+        let raw = (try? decoder.singleValueContainer().decode(String.self)) ?? ""
+        self = DocumentKind(rawValue: raw) ?? .other
+    }
+}
+
+extension ExtractedPractitioner {
+    enum CodingKeys: String, CodingKey { case name, specialty, address, phone, email }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        specialty = try c.decodeIfPresent(String.self, forKey: .specialty) ?? ""
+        address = try c.decodeIfPresent(String.self, forKey: .address) ?? ""
+        phone = try c.decodeIfPresent(String.self, forKey: .phone) ?? ""
+        email = try c.decodeIfPresent(String.self, forKey: .email) ?? ""
+    }
+}
+
+extension ExtractedEvent {
+    enum CodingKeys: String, CodingKey { case kind, date, title, detail }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decodeIfPresent(HealthEventKind.self, forKey: .kind) ?? .other
+        date = try c.decodeIfPresent(PartialDate.self, forKey: .date)
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        detail = try c.decodeIfPresent(String.self, forKey: .detail) ?? ""
+    }
+}
+
+extension ExtractedMedication {
+    enum CodingKeys: String, CodingKey { case name, dosage, posology, duration }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        dosage = try c.decodeIfPresent(String.self, forKey: .dosage) ?? ""
+        posology = try c.decodeIfPresent(String.self, forKey: .posology) ?? ""
+        duration = try c.decodeIfPresent(String.self, forKey: .duration) ?? ""
+    }
+}
+
+extension ExtractedFollowUp {
+    enum CodingKeys: String, CodingKey { case reason, date, afterDays }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        reason = try c.decodeIfPresent(String.self, forKey: .reason) ?? ""
+        date = try c.decodeIfPresent(PartialDate.self, forKey: .date)
+        afterDays = try c.decodeIfPresent(Int.self, forKey: .afterDays)
+    }
+}
+
+extension ExtractedDocument {
+    enum CodingKeys: String, CodingKey {
+        case kind, date, author, otherPractitioners, events, allergies, medications, followUps, summary
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decodeIfPresent(DocumentKind.self, forKey: .kind) ?? .other
+        date = try c.decodeIfPresent(PartialDate.self, forKey: .date)
+        author = try c.decodeIfPresent(ExtractedPractitioner.self, forKey: .author)
+        otherPractitioners = try c.decodeIfPresent([ExtractedPractitioner].self, forKey: .otherPractitioners) ?? []
+        events = try c.decodeIfPresent([ExtractedEvent].self, forKey: .events) ?? []
+        allergies = try c.decodeIfPresent([String].self, forKey: .allergies) ?? []
+        medications = try c.decodeIfPresent([ExtractedMedication].self, forKey: .medications) ?? []
+        followUps = try c.decodeIfPresent([ExtractedFollowUp].self, forKey: .followUps) ?? []
+        summary = try c.decodeIfPresent(String.self, forKey: .summary) ?? ""
+    }
+}
