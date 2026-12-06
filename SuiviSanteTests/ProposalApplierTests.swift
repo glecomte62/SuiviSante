@@ -125,4 +125,57 @@ final class ProposalApplierTests: XCTestCase {
         XCTAssertEqual(t.end, start)
         XCTAssertFalse(t.isOngoing)
     }
+
+    func testApplyTwiceCreatesOneEvent() throws {
+        let a = analysis([.event(EventDraft(kind: .exam, date: nil, title: "E", summary: "", practitionerRef: nil))])
+        try ProposalApplier.apply(a, in: context)
+        try ProposalApplier.apply(a, in: context)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<HealthEvent>()).count, 1)
+    }
+
+    func testUnambiguousNameFallbackLinks() throws {
+        let gone = Practitioner(name: "Zoe Fictive")
+        let jean = Practitioner(name: "Jean Fictif"), paul = Practitioner(name: "Paul Fictif")
+        context.insert(gone); context.insert(jean); context.insert(paul)
+        try context.save()
+        let id = gone.persistentModelID
+        context.delete(gone)
+        try context.save()
+        let a = analysis([
+            .practitioner(PractitionerDraft(ref: "author", existingID: id, existingName: "J. Fictif", name: "J. Fictif")),
+            .event(EventDraft(kind: .consultation, date: nil, title: "C", summary: "", practitionerRef: "author")),
+        ])
+        try ProposalApplier.apply(a, in: context)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<Practitioner>()).count, 2)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<HealthEvent>()).first?.practitioner, jean)
+    }
+
+    func testAmbiguousNameFallbackCreatesNew() throws {
+        let gone = Practitioner(name: "Zoe Fictive")
+        let a1 = Practitioner(name: "Jean Paul Fictif"), a2 = Practitioner(name: "Jean Pierre Fictif")
+        context.insert(gone); context.insert(a1); context.insert(a2)
+        try context.save()
+        let id = gone.persistentModelID
+        context.delete(gone)
+        try context.save()
+        let a = analysis([
+            .practitioner(PractitionerDraft(ref: "author", existingID: id, existingName: "Jean Fictif", name: "Jean Fictif")),
+            .event(EventDraft(kind: .consultation, date: nil, title: "C", summary: "", practitionerRef: "author")),
+        ])
+        try ProposalApplier.apply(a, in: context)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<Practitioner>()).count, 3)
+        let p = try context.fetch(FetchDescriptor<HealthEvent>()).first?.practitioner
+        XCTAssertEqual(p?.name, "Jean Fictif")
+    }
+
+    func testUnselectedExistingAuthorSetsDocumentPractitioner() throws {
+        let existing = Practitioner(name: "Jeanne Fictive")
+        context.insert(existing)
+        try context.save()
+        let a = analysis([])
+        a.proposals = [Proposal(selected: false, item: .practitioner(PractitionerDraft(
+            ref: "author", existingID: existing.persistentModelID, existingName: existing.name, name: existing.name)))]
+        try ProposalApplier.apply(a, in: context)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<DocumentInfo>()).first?.practitioner, existing)
+    }
 }

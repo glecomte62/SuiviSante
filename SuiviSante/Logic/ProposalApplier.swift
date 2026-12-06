@@ -4,14 +4,19 @@ import SwiftData
 /// Crée les objets correspondant aux propositions cochées et marque l'analyse « validée ».
 @MainActor
 enum ProposalApplier {
+    /// Le `rollback()` suppose que les appelants enregistrent de façon synchrone (aucune modification
+    /// non sauvegardée à eux ne doit traîner dans le contexte).
     static func apply(_ analysis: DocumentAnalysis, in context: ModelContext) throws {
+        guard analysis.state == .pending else { return }
+        var scheduling = false
         do {
-            try applyUnsaved(analysis, in: context)
+            scheduling = try applyUnsaved(analysis, in: context)
             try context.save()
         } catch {
             context.rollback()
             throw error
         }
+        if scheduling, !SuiviSanteApp.isRunningTests { NotificationScheduler.refresh(context) }
     }
 
     /// Praticien existant visé par un brouillon : par identifiant (sans `model(for:)`, dangereux si supprimé),
@@ -23,10 +28,14 @@ enum ProposalApplier {
         }
         guard d.existingID != nil || d.existingName != nil else { return nil }
         let wanted = d.existingName ?? d.name
-        return try context.fetch(FetchDescriptor<Practitioner>()).first { ExtractionMerger.samePractitioner($0.name, wanted) }
+        // Correspondance par nom seulement si elle est sans ambiguïté.
+        let matches = try context.fetch(FetchDescriptor<Practitioner>()).filter { ExtractionMerger.samePractitioner($0.name, wanted) }
+        return matches.count == 1 ? matches[0] : nil
     }
 
-    private static func applyUnsaved(_ analysis: DocumentAnalysis, in context: ModelContext) throws {
+    /// Retourne vrai si un rappel ou un rendez-vous a été créé.
+    private static func applyUnsaved(_ analysis: DocumentAnalysis, in context: ModelContext) throws -> Bool {
+        var createdSchedule = false
         let path = analysis.relativePath
         let proposals = analysis.proposals
         var practitioners: [PractitionerRef: Practitioner] = [:]
@@ -80,20 +89,23 @@ enum ProposalApplier {
                 let r = Reminder(title: d.title, dueDate: d.due)
                 r.practitioner = who(d.practitionerRef)
                 context.insert(r)
+                createdSchedule = true
             case .appointment(let d):
                 let a = Appointment(date: d.date)
                 a.reason = d.reason
                 a.practitioner = who(d.practitionerRef)
                 context.insert(a)
+                createdSchedule = true
             }
         }
 
-        // 3. Fiche du document : date et praticien s'ils sont vides.
+        // 3. Fiche du document : date et praticien s'ils sont vides (un auteur existant non coché est quand même lié).
         let info = try context.fetch(FetchDescriptor<DocumentInfo>(predicate: #Predicate { $0.relativePath == path })).first
             ?? { let i = DocumentInfo(relativePath: path); context.insert(i); return i }()
         if info.date == nil { info.date = analysis.extracted?.date?.exactDate }
         if info.practitioner == nil { info.practitioner = practitioners["author"] }
 
         analysis.state = .validated
+        return createdSchedule
     }
 }
