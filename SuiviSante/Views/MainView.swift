@@ -93,7 +93,7 @@ struct MainView: View {
             queue.pruneMissing(folder: folder, context: context)
             // Changement de dossier : tout paraît « ajouté », on n'analyse rien automatiquement.
             let rootPath = folder.root.standardizedFileURL.path
-            guard !old.isEmpty, old.contains(where: { $0.standardizedFileURL.path.hasPrefix(rootPath) }) else { return }
+            guard old.isEmpty || old.contains(where: { $0.standardizedFileURL.path.hasPrefix(rootPath + "/") }) else { return }
             guard AppSettings.autoAnalyzeNewDocuments else { return }
             let added = Set(new).subtracting(old)
             let toAnalyze = queue.pendingURLs.filter { added.contains($0) }
