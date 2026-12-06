@@ -109,7 +109,7 @@ la même validation est réutilisé par les autres propositions.
 ```swift
 @Model final class HealthEvent {
     var kindRaw: String          // HealthEventKind
-    var year: Int; var month: Int?; var day: Int?   // PartialDate
+    var year: Int?; var month: Int?; var day: Int?  // PartialDate ; nil = date à compléter
     var title: String
     var summary: String = ""
     var documentPath: String?
@@ -189,3 +189,11 @@ Dépôt public : uniquement des données **fictives**, générées par les tests
 
 Version 1.3 : guide utilisateur, documentation technique, CHANGELOG, .dmg et release GitHub.
 Vérifier avec `git grep` qu'aucune donnée réelle n'est committée avant chaque push.
+
+## Ajustements après prototypes (06/12)
+
+- Les règles fixes tournent **toujours** et complètent les champs vides du modèle d'Apple (le modèle
+  a manqué le nom du médecin sur un courrier d'essai).
+- Fenêtre du modèle : 8 192 jetons → morceaux de 6 000 caractères au plus.
+- Date précise sans heure → rendez-vous à 9 h (modifiable) ; délai → rappel.
+- Réglages : interrupteur et état du modèle ; « Analyser tout le dossier » est dans la vue À vérifier.
