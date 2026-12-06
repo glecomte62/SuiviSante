@@ -31,6 +31,12 @@ final class RuleBasedAnalyzerTests: XCTestCase {
         XCTAssertEqual(doc.date, PartialDate(year: 2022, month: 1, day: 5))
     }
 
+    func testGastroCategorySpecialty() {
+        let text = "Dr. Anne Modèle\nORDONNANCE\nParacétamol 1 g, 3 fois par jour."
+        let doc = RuleBasedAnalyzer.analyze(text: text, fileName: "ordo 2022-01-05.pdf", category: "GASTROLOGIE")
+        XCTAssertEqual(doc.author?.specialty, "Gastro-entérologue")
+    }
+
     func testCategoryHints() {
         XCTAssertEqual(RuleBasedAnalyzer.analyze(text: "Passage le 01/02/2020", fileName: "x.pdf", category: "URGENCES").kind, .emergency)
         let vac = RuleBasedAnalyzer.analyze(text: "Certificat le 01/02/2020", fileName: "x.pdf", category: "VACCINATIONS")

@@ -34,6 +34,7 @@ enum RuleBasedAnalyzer {
         ("ortho", "Orthopédiste"), ("psychiatre", "Psychiatre"), ("psycholog", "Psychologue"),
         ("cardio", "Cardiologue"), ("ophtalmo", "Ophtalmologue"), ("lunette", "Ophtalmologue"),
         ("kine", "Kinésithérapeute"), ("gyneco", "Gynécologue"), ("pediatre", "Pédiatre"),
+        ("gastro", "Gastro-entérologue"),
     ]
 
     private static let specialtyWords: [(String, String)] = [

@@ -11,6 +11,7 @@ struct CategoryStyle: Equatable, Codable {
     /// Règles par mots-clés (dans le nom normalisé du dossier), dans l'ordre de priorité.
     static let rules: [(keywords: [String], style: CategoryStyle)] = [
         (labKeywords, CategoryStyle(symbol: "drop.fill", colorName: "red")),
+        (["gastro", "enterolog", "digesti", "hepato"], CategoryStyle(symbol: "fork.knife", colorName: "orange")),
         (["dent", "orthodont"], CategoryStyle(symbol: "mouth.fill", colorName: "cyan")),
         (["orl", "oreille", "audio"], CategoryStyle(symbol: "ear.fill", colorName: "orange")),
         (["vaccin"], CategoryStyle(symbol: "syringe.fill", colorName: "green")),

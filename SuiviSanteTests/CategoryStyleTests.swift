@@ -12,6 +12,11 @@ final class CategoryStyleTests: XCTestCase {
         XCTAssertEqual(CategoryStyle.forFolder("Divers").symbol, "folder.fill")
     }
 
+    func testGastroFolders() {
+        XCTAssertEqual(CategoryStyle.forFolder("GASTROLOGIE").symbol, "fork.knife")
+        XCTAssertEqual(CategoryStyle.forFolder("Gastro-entérologie").symbol, "fork.knife")
+    }
+
     func testLabFolder() {
         XCTAssertTrue(CategoryStyle.isLabFolder("PRISE DE SANG"))
         XCTAssertTrue(CategoryStyle.isLabFolder("Analyses"))
