@@ -61,11 +61,12 @@ struct ReviewView: View {
                         }
                     }
                 }
-                .frame(minWidth: 220, idealWidth: 260)
+                .frame(minWidth: 180, idealWidth: 240)
                 if let a = analyses.first(where: { $0.relativePath == selection }) {
-                    FilePreview(url: folder.url(forRelativePath: a.relativePath)).frame(minWidth: 320)
+                    FilePreview(url: folder.url(forRelativePath: a.relativePath)).frame(minWidth: 260, idealWidth: 360)
                     AnalysisDetail(analysis: a, folder: folder, queue: queue,
-                                   onFinished: { selectNext(after: $0) }).frame(minWidth: 380)
+                                   onFinished: { selectNext(after: $0) })
+                        .id(a.relativePath).frame(minWidth: 320, idealWidth: 420)
                 } else {
                     EmptyHint(text: pending.isEmpty ? "Rien à vérifier" : "Sélectionnez un document", symbol: "tray")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -81,43 +82,60 @@ struct ReviewView: View {
 }
 
 private struct AnalysisDetail: View {
-    @Bindable var analysis: DocumentAnalysis
+    var analysis: DocumentAnalysis
     var folder: MedicalFolder
     var queue: AnalysisQueue
     var onFinished: (String) -> Void
     @Environment(\.modelContext) private var context
     @State private var proposals: [Proposal] = []
+    @State private var loaded: [Proposal] = []
+    @State private var extracted: ExtractedDocument?
+    @State private var staleBanner = false
     @State private var error: String?
 
-    private func indices(_ match: (Proposal.Item) -> Bool) -> [Int] {
-        proposals.indices.filter { match(proposals[$0].item) }
-    }
-
-    private func sectionView(_ title: String, _ idx: [Int], _ names: [PractitionerRef: String]) -> some View {
+    private func sectionView(_ title: String, _ names: [PractitionerRef: String],
+                             _ match: @escaping (Proposal.Item) -> Bool) -> some View {
         Group {
-            if !idx.isEmpty {
+            if proposals.contains(where: { match($0.item) }) {
                 Section(title) {
-                    ForEach(idx, id: \.self) { i in ProposalRow(proposal: $proposals[i], practitionerChoices: names) }
+                    ForEach($proposals) { $p in
+                        if match(p.item) { ProposalRow(proposal: $p, practitionerChoices: names) }
+                    }
                 }
             }
         }
     }
 
-    private func isPractitioner(_ i: Proposal.Item) -> Bool { if case .practitioner = i { true } else { false } }
-    private func isEvent(_ i: Proposal.Item) -> Bool { if case .event = i { true } else { false } }
-    private func isTreatment(_ i: Proposal.Item) -> Bool { if case .treatment = i { true } else { false } }
-    private func isFollowUp(_ i: Proposal.Item) -> Bool {
+    private static func isPractitioner(_ i: Proposal.Item) -> Bool { if case .practitioner = i { true } else { false } }
+    private static func isEvent(_ i: Proposal.Item) -> Bool { if case .event = i { true } else { false } }
+    private static func isTreatment(_ i: Proposal.Item) -> Bool { if case .treatment = i { true } else { false } }
+    private static func isFollowUp(_ i: Proposal.Item) -> Bool {
         switch i { case .reminder, .appointment: true; default: false }
     }
 
-    private func reload() { proposals = analysis.proposals }
+    private func reload() {
+        loaded = analysis.proposals
+        proposals = loaded
+        extracted = analysis.extracted
+        staleBanner = false
+    }
+
+    private func reanalyze() {
+        queue.start([folder.url(forRelativePath: analysis.relativePath)], folder: folder, context: context)
+    }
 
     var body: some View {
         let names = Dictionary(proposals.compactMap { p -> (PractitionerRef, String)? in
             if case .practitioner(let d) = p.item { return (d.ref, d.existingName ?? d.name) } else { return nil }
         }, uniquingKeysWith: { a, _ in a })
         VStack(alignment: .leading, spacing: 8) {
-            if let doc = analysis.extracted {
+            if staleBanner {
+                HStack {
+                    Label("Analyse mise à jour", systemImage: "arrow.triangle.2.circlepath")
+                    Button("Recharger") { reload() }
+                }.font(.caption).foregroundStyle(.orange)
+            }
+            if let doc = extracted {
                 Text(doc.kind.label).font(.headline)
                 if !doc.summary.isEmpty { Text(doc.summary).foregroundStyle(.secondary) }
             }
@@ -131,19 +149,19 @@ private struct AnalysisDetail: View {
                 Spacer()
             } else {
                 Form {
-                    sectionView("Praticien", indices(isPractitioner), names)
-                    sectionView("Événements", indices(isEvent), names)
-                    sectionView("Traitements", indices(isTreatment), names)
-                    sectionView("Suivis", indices(isFollowUp), names)
+                    sectionView("Praticien", names, Self.isPractitioner)
+                    sectionView("Événements", names, Self.isEvent)
+                    sectionView("Traitements", names, Self.isTreatment)
+                    sectionView("Suivis", names, Self.isFollowUp)
                 }.formStyle(.grouped)
             }
             HStack {
-                Button("Réanalyser") { queue.start([folder.url(forRelativePath: analysis.relativePath)], folder: folder, context: context) }
-                Spacer()
                 if analysis.state == .failed {
-                    Button("Réessayer") { queue.start([folder.url(forRelativePath: analysis.relativePath)], folder: folder, context: context) }
-                        .keyboardShortcut(.defaultAction)
+                    Spacer()
+                    Button("Réessayer") { reanalyze() }.keyboardShortcut(.defaultAction)
                 } else {
+                    Button("Réanalyser") { reanalyze() }
+                    Spacer()
                     Button("Ignorer ce document") {
                         let path = analysis.relativePath
                         analysis.state = .ignored
@@ -162,8 +180,9 @@ private struct AnalysisDetail: View {
             }
         }
         .onAppear { reload() }
-        .onChange(of: analysis.relativePath) { reload() }
-        .onChange(of: analysis.analyzedAt) { reload() }
+        .onChange(of: analysis.analyzedAt) {
+            if proposals == loaded { reload() } else { staleBanner = true }
+        }
         .alert("Erreur", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK") {}
         } message: { Text(error ?? "") }
