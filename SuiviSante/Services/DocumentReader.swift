@@ -53,7 +53,8 @@ enum DocumentReader {
         func isLocal() -> Bool {
             guard let v = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]),
                   v.isUbiquitousItem == true else { return true }
-            return v.ubiquitousItemDownloadingStatus == .current
+            guard let status = v.ubiquitousItemDownloadingStatus else { return true }
+            return status == .current
         }
         guard !isLocal() else { return }
         try? FileManager.default.startDownloadingUbiquitousItem(at: url)
