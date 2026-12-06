@@ -83,6 +83,9 @@ final class AnalysisQueue {
         lastTask = t
     }
 
+    /// Vrai si le document attend son tour dans la file.
+    func isWaiting(_ url: URL) -> Bool { waiting.contains(url) }
+
     func stop() {
         task?.cancel()
         waiting.removeAll()
@@ -155,7 +158,8 @@ final class AnalysisQueue {
                   phone: $0.phone, email: $0.email)
         }
         let events = (try? context.fetch(FetchDescriptor<HealthEvent>())) ?? []
-        e.events = events.map { .init(kind: $0.kind, date: $0.partialDate, title: $0.title) }
+        e.events = events.map { .init(id: $0.persistentModelID, documentPath: $0.documentPath, isDetected: $0.isDetected,
+                                          kind: $0.kind, date: $0.partialDate, title: $0.title) }
         e.allergies = events.filter { $0.kind == .allergy }.map(\.title)
         let treatments = (try? context.fetch(FetchDescriptor<Treatment>())) ?? []
         e.ongoingTreatments = treatments.filter(\.isOngoing).map(\.name)
@@ -163,6 +167,7 @@ final class AnalysisQueue {
         e.reminders = ((try? context.fetch(FetchDescriptor<Reminder>())) ?? []).map { .init(text: $0.title, date: $0.dueDate) }
         e.appointments = ((try? context.fetch(FetchDescriptor<Appointment>())) ?? []).map { .init(text: $0.reason, date: $0.date) }
         e.catalog = catalog
+        e.documentPath = documentPath
         return e
     }
 

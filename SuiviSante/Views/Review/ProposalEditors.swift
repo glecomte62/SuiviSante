@@ -53,6 +53,10 @@ struct ProposalRow: View {
                 }.labelsHidden().fixedSize()
                 TextField("Intitulé", text: eventB(\.title, ""))
             }
+            if d.replacesEventID != nil {
+                Text("Corrige l'événement existant (date : \(d.previousDate?.display ?? "à compléter"))")
+                    .font(.caption).foregroundStyle(.orange)
+            }
             PartialDateField(date: eventB(\.date, nil))
             if !d.summary.isEmpty {
                 TextField("Résumé", text: eventB(\.summary, ""), axis: .vertical).lineLimit(2...5)

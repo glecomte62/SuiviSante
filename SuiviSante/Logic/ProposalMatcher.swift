@@ -10,6 +10,9 @@ enum ProposalMatcher {
     }
 
     struct EventSnapshot {
+        var id: PersistentIdentifier?
+        var documentPath: String?
+        var isDetected = false
         var kind: HealthEventKind
         var date: PartialDate?
         var title: String
@@ -31,6 +34,8 @@ enum ProposalMatcher {
         var allergies: [String] = []
         var ongoingTreatments: [String] = []
         var catalog: MedicineCatalog?
+        /// Chemin du document analysé : ses événements détectés peuvent être corrigés plutôt que dupliqués.
+        var documentPath: String?
     }
 
     /// Heure par défaut d'un rendez-vous proposé à partir d'une date sans heure.
@@ -64,12 +69,26 @@ enum ProposalMatcher {
             events = [ExtractedEvent(kind: kind, date: doc.date, title: title)]
         }
         var emitted: [ExtractedEvent] = []
+        var corrected = Set<PersistentIdentifier>()
         for e in events {
+            var replaced: EventSnapshot?
             if limited {
                 // Dossiers analyses / vaccins : seul un événement de même type et de date identique bloque.
                 guard !existing.events.contains(where: { $0.kind == e.kind && $0.date != nil && e.date != nil && $0.date == e.date }) else { continue }
             } else {
                 guard !existing.events.contains(where: { matchesExisting(e, $0) }) else { continue }
+            }
+            // Événement déjà détecté dans ce même document, mais à une autre date : correction.
+            if let path = existing.documentPath {
+                replaced = existing.events.first { s in
+                    guard s.isDetected, s.documentPath == path, let id = s.id, !corrected.contains(id),
+                          s.kind == e.kind else { return false }
+                    // Dates volontairement ignorées : seul l'intitulé identifie l'événement à corriger.
+                    return ExtractionMerger.sameEvent(ExtractedEvent(kind: e.kind, date: nil, title: e.title),
+                                                      ExtractedEvent(kind: s.kind, date: nil, title: s.title))
+                        || (limited && s.date != e.date)
+                }
+                if let id = replaced?.id { corrected.insert(id) }
             }
             guard !emitted.contains(where: { ExtractionMerger.sameEvent(e, $0) }) else { continue }
             emitted.append(e)
@@ -77,7 +96,8 @@ enum ProposalMatcher {
             let isDocumentEvent = limited || (doc.date != nil && e.date == doc.date)
             let draft = EventDraft(kind: e.kind, date: e.date, title: e.title,
                                    summary: isDocumentEvent ? doc.summary : e.detail,
-                                   practitionerRef: isDocumentEvent ? authorRef : nil)
+                                   practitionerRef: isDocumentEvent ? authorRef : nil,
+                                   replacesEventID: replaced?.id, previousDate: replaced?.date)
             out.append(Proposal(item: .event(draft)))
         }
         if limited { return out }

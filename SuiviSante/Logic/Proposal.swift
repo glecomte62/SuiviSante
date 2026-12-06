@@ -29,6 +29,10 @@ struct EventDraft: Codable, Hashable, Sendable {
     var title: String
     var summary: String
     var practitionerRef: PractitionerRef?
+    /// Événement détecté existant (même document) que cette proposition corrige au lieu d'en créer un nouveau.
+    var replacesEventID: PersistentIdentifier?
+    /// Date de l'événement remplacé, pour l'affichage.
+    var previousDate: PartialDate?
 }
 
 struct TreatmentDraft: Codable, Hashable, Sendable {
@@ -93,6 +97,8 @@ extension EventDraft {
         title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
         summary = try c.decodeIfPresent(String.self, forKey: .summary) ?? ""
         practitionerRef = try c.decodeIfPresent(String.self, forKey: .practitionerRef)
+        replacesEventID = try? c.decodeIfPresent(PersistentIdentifier.self, forKey: .replacesEventID)
+        previousDate = try? c.decodeIfPresent(PartialDate.self, forKey: .previousDate)
     }
 }
 

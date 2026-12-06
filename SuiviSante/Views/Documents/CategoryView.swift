@@ -29,6 +29,7 @@ struct CategoryView: View {
     @Environment(AnalysisQueue.self) private var queue
     @Environment(\.modelContext) private var context
     @Query private var infos: [DocumentInfo]
+    @Query private var analyses: [DocumentAnalysis]
     @State private var selection: URL?
     @State private var search = ""
     @State private var isTargeted = false
@@ -45,15 +46,25 @@ struct CategoryView: View {
         }
     }
 
+    /// État de chaque analyse par chemin (lit seulement `stateRaw`, jamais le JSON des propositions).
+    private var states: [String: AnalysisState] {
+        Dictionary(analyses.map { ($0.relativePath, $0.state) }, uniquingKeysWith: { a, _ in a })
+    }
+
     var body: some View {
         let style = folder.style(for: category.name)
+        let states = states
         HSplitView {
             VStack(alignment: .leading, spacing: 0) {
                 PageHeader(title: category.name.capitalized, subtitle: "\(category.files.count) document(s)",
                            symbol: style.symbol, color: .named(style.colorName))
                     .padding()
                 List(items, selection: $selection) { item in
-                    DocumentRow(item: item, style: style).tag(item.url)
+                    DocumentRow(item: item, style: style, state: states[item.relativePath],
+                                busy: queue.current == item.url || queue.isWaiting(item.url)) {
+                        queue.start([item.url], folder: folder, context: context)
+                    }
+                    .tag(item.url)
                         .contextMenu {
                             Button("Ouvrir") { NSWorkspace.shared.open(item.url) }
                             Button("Afficher dans le Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
@@ -108,6 +119,21 @@ struct CategoryView: View {
 struct DocumentRow: View {
     var item: DocumentItem
     var style: CategoryStyle
+    var state: AnalysisState?
+    /// Vrai si le document est en cours d'analyse ou en attente.
+    var busy = false
+    var onReanalyze: (() -> Void)?
+
+    private var badge: (text: String, color: Color)? {
+        if busy { return ("En cours…", .blue) }
+        switch state {
+        case .pending: return ("À vérifier", .orange)
+        case .validated: return ("Validé", .green)
+        case .ignored: return ("Ignoré", .gray)
+        case .failed: return ("Échec", .red)
+        case nil: return nil
+        }
+    }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -121,6 +147,19 @@ struct DocumentRow: View {
                 }
                 .font(.caption).foregroundStyle(.secondary)
             }
+            Spacer(minLength: 4)
+            if let badge {
+                Text(badge.text).font(.caption2.bold()).foregroundStyle(badge.color)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Capsule().fill(badge.color.opacity(0.15)))
+            }
+            if let onReanalyze, DocumentReader.isSupported(item.url) {
+                Button(action: onReanalyze) { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(.borderless)
+                    .disabled(busy)
+                    .help("Réanalyser ce document")
+                    .accessibilityLabel("Réanalyser ce document")
+            }
         }
         .padding(.vertical, 3)
     }
@@ -130,6 +169,7 @@ struct DocumentDetailView: View {
     var url: URL
     @Environment(MedicalFolder.self) private var folder
     @Environment(\.modelContext) private var context
+    @Environment(AnalysisQueue.self) private var queue
     @Query(sort: \Practitioner.name) private var practitioners: [Practitioner]
     @State private var info: DocumentInfo?
     @State private var hasDate = false
@@ -142,6 +182,13 @@ struct DocumentDetailView: View {
             HStack(spacing: 10) {
                 Text(url.lastPathComponent).font(.headline).lineLimit(1).truncationMode(.middle)
                 Spacer()
+                if DocumentReader.isSupported(url) {
+                    Button { queue.start([url], folder: folder, context: context) } label: {
+                        Label("Réanalyser", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(queue.current == url || queue.isWaiting(url))
+                    .help("Refaire l'analyse de ce document (par exemple pour corriger la date)")
+                }
                 Button { NSWorkspace.shared.open(url) } label: { Label("Ouvrir", systemImage: "arrow.up.forward.app") }
                 Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: {
                     Label("Finder", systemImage: "folder")

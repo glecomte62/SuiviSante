@@ -71,6 +71,16 @@ enum ProposalApplier {
             case .practitioner:
                 break
             case .event(let d):
+                if let id = d.replacesEventID,
+                   let old = try context.fetch(FetchDescriptor<HealthEvent>(predicate: #Predicate { $0.persistentModelID == id })).first,
+                   old.isDetected {
+                    old.kind = d.kind
+                    old.partialDate = d.date
+                    old.title = d.title
+                    if !d.summary.isEmpty { old.summary = d.summary }
+                    if let w = who(d.practitionerRef) { old.practitioner = w }
+                    break
+                }
                 let e = HealthEvent(kind: d.kind, date: d.date, title: d.title)
                 e.summary = d.summary
                 e.documentPath = path

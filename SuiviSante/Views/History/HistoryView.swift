@@ -88,6 +88,8 @@ private struct EventCard: View {
     var event: HealthEvent
     var folder: MedicalFolder
     var onEdit: () -> Void
+    @Environment(AnalysisQueue.self) private var queue
+    @Environment(\.modelContext) private var context
 
     var body: some View {
         let color = Color.named(event.kind.colorName)
@@ -117,6 +119,12 @@ private struct EventCard: View {
                 .disabled(!exists)
                 .accessibilityLabel("Ouvrir le document de \(event.title)")
                 .help(exists ? "Ouvrir le document" : "Document introuvable")
+                Button { queue.start([url], folder: folder, context: context) } label: {
+                    Label("Réanalyser le document", systemImage: "arrow.clockwise")
+                }
+                .disabled(!exists || !DocumentReader.isSupported(url) || queue.current == url || queue.isWaiting(url))
+                .accessibilityLabel("Réanalyser le document de \(event.title)")
+                .help("Refaire l'analyse du document : la date corrigée remplacera celle de cet événement après validation")
             }
             Button("Modifier…", action: onEdit).accessibilityLabel("Modifier \(event.title)")
         }

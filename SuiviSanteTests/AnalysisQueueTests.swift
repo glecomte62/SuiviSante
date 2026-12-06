@@ -68,6 +68,21 @@ final class AnalysisQueueTests: XCTestCase {
         XCTAssertEqual(try context.fetch(FetchDescriptor<DocumentAnalysis>()).count, 1)
     }
 
+    func testReanalysisOfValidatedUnchangedDocumentGoesBackToPending() async throws {
+        let folder = MedicalFolder(root: root)
+        let queue = AnalysisQueue(analyzer: DocumentAnalyzer(model: nil))
+        let url = root.appendingPathComponent("GENERALISTE/lettre.docx")
+        queue.start([url], folder: folder, context: context)
+        await queue.waitUntilIdle()
+        let a = try XCTUnwrap(try context.fetch(FetchDescriptor<DocumentAnalysis>()).first)
+        a.state = .validated
+        try context.save()
+        XCTAssertEqual(queue.pending(folder: folder, context: context).count, 1) // vide.docx seulement
+        queue.start([url], folder: folder, context: context)
+        await queue.waitUntilIdle()
+        XCTAssertEqual(a.state, .pending)
+    }
+
     func testStopCancelsWithoutSavingAnything() async throws {
         let folder = MedicalFolder(root: root)
         let queue = AnalysisQueue(analyzer: DocumentAnalyzer(model: SlowModel()))
