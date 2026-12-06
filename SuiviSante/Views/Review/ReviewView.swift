@@ -161,6 +161,12 @@ private struct AnalysisDetail: View {
             }
             HStack {
                 if analysis.state == .failed {
+                    Button("Ignorer") {
+                        let path = analysis.relativePath
+                        analysis.state = .ignored
+                        try? context.save()
+                        onFinished(path)
+                    }
                     Spacer()
                     Button("Réessayer") { reanalyze() }.keyboardShortcut(.defaultAction)
                 } else {

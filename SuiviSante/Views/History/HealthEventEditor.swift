@@ -33,7 +33,11 @@ struct HealthEventEditor: View {
         return r.count
     }
 
-    private func clampDay() { if month == 0 || day > daysInMonth { day = 0 } }
+    /// Même règle que `PartialDateField` : le jour est ramené au dernier jour valide du mois.
+    private func clampDay() {
+        if month == 0 { day = 0; return }
+        if day > 0, let d = PartialDateField.clamped(year: year, month: month, day: day)?.day { day = d }
+    }
 
     private var date: PartialDate? {
         guard hasDate else { return nil }
