@@ -212,9 +212,84 @@ final class Vaccination {
     var targetInfo: VaccineTarget { VaccineTarget.find(target) ?? VaccineTarget.all.last! }
 }
 
+@Model
+final class HealthEvent {
+    var kindRaw: String = HealthEventKind.other.rawValue
+    var year: Int?
+    var month: Int?
+    var day: Int?
+    var title: String = ""
+    var summary: String = ""
+    var documentPath: String?
+    /// « manual » ou « detected ».
+    var origin: String = "manual"
+    var practitioner: Practitioner?
+
+    init(kind: HealthEventKind, date: PartialDate?, title: String) {
+        self.kindRaw = kind.rawValue
+        self.title = title
+        self.partialDate = date
+    }
+
+    var kind: HealthEventKind {
+        get { HealthEventKind(rawValue: kindRaw) ?? .other }
+        set { kindRaw = newValue.rawValue }
+    }
+
+    var partialDate: PartialDate? {
+        get { year.flatMap { PartialDate(year: $0, month: month, day: day) } }
+        set { year = newValue?.year; month = newValue?.month; day = newValue?.day }
+    }
+
+    var isDetected: Bool { origin == "detected" }
+}
+
+enum AnalysisState: String, Codable { case pending, validated, ignored, failed }
+enum AnalysisEngine: String, Codable { case apple, rules }
+
+@Model
+final class DocumentAnalysis {
+    @Attribute(.unique) var relativePath: String
+    var stateRaw: String = AnalysisState.pending.rawValue
+    var analyzedAt: Date = Date()
+    var engineRaw: String = AnalysisEngine.rules.rawValue
+    var fingerprint: String = ""
+    var failureReason: String = ""
+    var usedOCR: Bool = false
+    var proposalsData: Data = Data()
+    var extractedData: Data = Data()
+
+    init(relativePath: String, fingerprint: String, engine: AnalysisEngine) {
+        self.relativePath = relativePath
+        self.fingerprint = fingerprint
+        self.engineRaw = engine.rawValue
+    }
+
+    var state: AnalysisState {
+        get { AnalysisState(rawValue: stateRaw) ?? .pending }
+        set { stateRaw = newValue.rawValue }
+    }
+
+    var engine: AnalysisEngine {
+        get { AnalysisEngine(rawValue: engineRaw) ?? .rules }
+        set { engineRaw = newValue.rawValue }
+    }
+
+    var proposals: [Proposal] {
+        get { (try? JSONDecoder().decode([Proposal].self, from: proposalsData)) ?? [] }
+        set { proposalsData = (try? JSONEncoder().encode(newValue)) ?? Data() }
+    }
+
+    var extracted: ExtractedDocument? {
+        get { try? JSONDecoder().decode(ExtractedDocument.self, from: extractedData) }
+        set { extractedData = newValue.flatMap { try? JSONEncoder().encode($0) } ?? Data() }
+    }
+}
+
 enum SchemaModels {
     static let all: [any PersistentModel.Type] = [
         Practitioner.self, DocumentInfo.self, LabMarker.self, LabReport.self, LabResult.self,
         Treatment.self, MeasureType.self, Measure.self, Appointment.self, Reminder.self, Vaccination.self,
+        HealthEvent.self, DocumentAnalysis.self,
     ]
 }
