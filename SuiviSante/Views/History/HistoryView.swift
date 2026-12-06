@@ -1,0 +1,111 @@
+import AppKit
+import SwiftData
+import SwiftUI
+
+enum HistoryGrouping {
+    struct Group<T> { var title: String; var items: [T] }
+
+    /// Années décroissantes, événements du plus récent au plus ancien, sans date à la fin.
+    static func groups<T>(_ items: [T], date: (T) -> PartialDate?) -> [Group<T>] {
+        let dated = items.filter { date($0) != nil }.sorted { date($0)! > date($1)! }
+        var out: [Group<T>] = []
+        for item in dated {
+            let title = "\(date(item)!.year)"
+            if out.last?.title == title { out[out.count - 1].items.append(item) } else { out.append(Group(title: title, items: [item])) }
+        }
+        let undated = items.filter { date($0) == nil }
+        if !undated.isEmpty { out.append(Group(title: "Date à compléter", items: undated)) }
+        return out
+    }
+}
+
+struct HistoryView: View {
+    @Environment(MedicalFolder.self) private var folder
+    @Query private var events: [HealthEvent]
+    @Query(sort: \Practitioner.name) private var practitioners: [Practitioner]
+    @State private var kindFilter: HealthEventKind?
+    @State private var practitionerFilter: Practitioner?
+    @State private var editing: HealthEvent?
+    @State private var creating = false
+
+    var body: some View {
+        let allergies = events.filter { $0.kind == .allergy }
+        let shown = events.filter { e in
+            e.kind != .allergy && (kindFilter == nil || e.kind == kindFilter) &&
+                (practitionerFilter == nil || e.practitioner == practitionerFilter)
+        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack {
+                    PageHeader(title: "Historique médical", subtitle: "\(shown.count) événement(s)",
+                               symbol: "clock.arrow.circlepath", color: .brown)
+                    Picker("Type", selection: $kindFilter) {
+                        Text("Tous les types").tag(HealthEventKind?.none)
+                        ForEach(HealthEventKind.allCases.filter { $0 != .allergy }) { Text($0.label).tag(Optional($0)) }
+                    }.fixedSize()
+                    Picker("Praticien", selection: $practitionerFilter) {
+                        Text("Tous les praticiens").tag(Practitioner?.none)
+                        ForEach(practitioners) { Text($0.name).tag(Optional($0)) }
+                    }.fixedSize()
+                    Button { creating = true } label: { Label("Nouvel événement", systemImage: "plus.circle.fill") }
+                }
+                if !allergies.isEmpty {
+                    Card(title: "Allergies", symbol: HealthEventKind.allergy.symbol, color: .yellow) {
+                        Text(allergies.map(\.title).joined(separator: " · ")).font(.title3.bold())
+                    }
+                }
+                if shown.isEmpty {
+                    EmptyHint(text: "Aucun événement. Analysez vos documents dans « À vérifier ».", symbol: "clock")
+                }
+                ForEach(HistoryGrouping.groups(shown, date: \.partialDate), id: \.title) { group in
+                    Text(group.title).font(.title2.bold()).padding(.top, 6)
+                    ForEach(group.items) { e in
+                        EventCard(event: e, folder: folder) { editing = e }
+                    }
+                }
+            }
+            .padding()
+        }
+        .sheet(isPresented: $creating) { HealthEventEditor(event: nil) }
+        .sheet(item: $editing) { HealthEventEditor(event: $0) }
+    }
+}
+
+private struct EventCard: View {
+    var event: HealthEvent
+    var folder: MedicalFolder
+    var onEdit: () -> Void
+
+    var body: some View {
+        let color = Color.named(event.kind.colorName)
+        HStack(alignment: .top, spacing: 14) {
+            ReliefIcon(event.kind.symbol, color: color, size: 36)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(event.title).font(.headline)
+                    if event.isDetected {
+                        Text("détecté").font(.caption2).padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Capsule().fill(color.opacity(0.15)))
+                    }
+                }
+                Text([event.partialDate?.display ?? "Date à compléter", event.kind.label, event.practitioner?.name ?? ""]
+                    .filter { !$0.isEmpty }.joined(separator: " · ")).foregroundStyle(.secondary)
+                if !event.summary.isEmpty { Text(event.summary).fixedSize(horizontal: false, vertical: true) }
+            }
+            Spacer()
+            if let path = event.documentPath {
+                let url = folder.url(forRelativePath: path)
+                let exists = FileManager.default.fileExists(atPath: url.path)
+                Button { NSWorkspace.shared.open(url) } label: {
+                    Label("Document", systemImage: "doc.text")
+                }
+                .disabled(!exists)
+                .help(exists ? "Ouvrir le document" : "Document introuvable")
+            }
+            Button("Modifier…", action: onEdit)
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.background)
+            .shadow(color: .black.opacity(0.1), radius: 5, y: 2))
+    }
+}
