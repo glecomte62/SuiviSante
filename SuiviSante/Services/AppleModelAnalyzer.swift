@@ -45,12 +45,12 @@ struct GenDocument {
     @Guide(description: "Type de document", .anyOf(DocumentKind.allCases.map(\.label))) var kind: String
     @Guide(description: "Date du document (rédaction, consultation ou intervention)") var date: GenDate?
     @Guide(description: "Médecin auteur ou signataire du document") var author: GenPractitioner?
-    @Guide(description: "Autres médecins cités (destinataire, médecin traitant)") var otherPractitioners: [GenPractitioner]
+    @Guide(description: "Autres médecins cités (destinataire, médecin traitant)", .maximumCount(5)) var otherPractitioners: [GenPractitioner]
     @Guide(description: "Événements de santé : l'objet du document, et chaque antécédent cité avec sa date (même ancienne)")
     var events: [GenEvent]
-    @Guide(description: "Allergies citées") var allergies: [String]
-    @Guide(description: "Médicaments prescrits ou en cours") var medications: [GenMedication]
-    @Guide(description: "Contrôles, examens ou rendez-vous à prévoir") var followUps: [GenFollowUp]
+    @Guide(description: "Allergies citées", .maximumCount(10)) var allergies: [String]
+    @Guide(description: "Médicaments prescrits ou en cours", .maximumCount(15)) var medications: [GenMedication]
+    @Guide(description: "Contrôles, examens ou rendez-vous à prévoir", .maximumCount(10)) var followUps: [GenFollowUp]
     @Guide(description: "Résumé factuel en 2 ou 3 phrases, en français") var summary: String
 }
 
@@ -84,26 +84,45 @@ struct AppleModelAnalyzer: DocumentUnderstanding {
         let prompt = "Dossier : \(category). Fichier : \(fileName).\n\nTexte du document :\n\(chunk)"
         let response = try await session.respond(to: prompt, generating: GenDocument.self,
                                                  options: GenerationOptions(temperature: 0))
-        return Self.convert(response.content)
+        return Self.grounded(Self.convert(response.content), in: chunk)
     }
+
+    private static let emptyWords: Set<String> = ["aucune", "aucun", "neant", "non", "ras", "rien", "inconnu", "inconnue", "nc"]
+
+    private static func isEmpty(_ s: String) -> Bool { TextNormalizer.key(s).isEmpty }
+    private static func isStopWord(_ s: String) -> Bool { emptyWords.contains(TextNormalizer.key(s)) }
 
     static func convert(_ g: GenDocument) -> ExtractedDocument {
         func date(_ d: GenDate?) -> PartialDate? { d.flatMap { PartialDate(year: $0.year, month: $0.month, day: $0.day) } }
         func person(_ p: GenPractitioner) -> ExtractedPractitioner {
-            ExtractedPractitioner(name: p.name, specialty: p.specialty, address: p.address, phone: p.phone, email: p.email)
+            ExtractedPractitioner(name: p.name.trimmingCharacters(in: .whitespacesAndNewlines), specialty: p.specialty,
+                                  address: p.address, phone: p.phone, email: p.email)
         }
         var d = ExtractedDocument()
         d.kind = DocumentKind(label: g.kind)
         d.date = date(g.date)
-        d.author = g.author.map(person).flatMap { $0.name.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
-        d.otherPractitioners = g.otherPractitioners.map(person).filter { !$0.name.isEmpty }
-        d.events = g.events.map { ExtractedEvent(kind: HealthEventKind(label: $0.kind), date: date($0.date),
-                                                 title: $0.title, detail: $0.detail) }
-        d.allergies = g.allergies.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        d.medications = g.medications.map { ExtractedMedication(name: $0.name, dosage: $0.dosage,
-                                                                posology: $0.posology, duration: $0.duration) }
+        d.author = g.author.map(person).flatMap { isEmpty($0.name) ? nil : $0 }
+        d.otherPractitioners = g.otherPractitioners.map(person).filter { !isEmpty($0.name) }
+        d.events = g.events.prefix(20).filter { !isEmpty($0.title) && !isStopWord($0.title) }
+            .map { ExtractedEvent(kind: HealthEventKind(label: $0.kind), date: date($0.date), title: $0.title, detail: $0.detail) }
+        d.allergies = g.allergies.filter { !isEmpty($0) && !isStopWord($0) }
+        d.medications = g.medications.filter { !isEmpty($0.name) }
+            .map { ExtractedMedication(name: $0.name, dosage: $0.dosage, posology: $0.posology, duration: $0.duration) }
         d.followUps = g.followUps.map { ExtractedFollowUp(reason: $0.reason, date: date($0.date), afterDays: $0.afterDays) }
         d.summary = g.summary
         return d
+    }
+
+    /// Retire les dates dont l'année n'apparaît pas dans le texte (le modèle peut en inventer).
+    static func grounded(_ doc: ExtractedDocument, in text: String) -> ExtractedDocument {
+        func ok(_ d: PartialDate?) -> PartialDate? {
+            guard let d else { return nil }
+            return text.contains(String(format: "%04d", d.year)) ? d : nil
+        }
+        var out = doc
+        out.date = ok(doc.date)
+        out.events = doc.events.map { var e = $0; e.date = ok(e.date); return e }
+        out.followUps = doc.followUps.map { var f = $0; f.date = ok(f.date); return f }
+        return out
     }
 }
