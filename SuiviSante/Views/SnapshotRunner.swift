@@ -43,7 +43,7 @@ enum SnapshotRunner {
             }
         }
         try? context.save()
-        var items: [SidebarItem] = [.dashboard, .labs, .vaccinations, .treatments, .measures, .agenda, .practitioners]
+        var items: [SidebarItem] = [.dashboard, .history, .review, .labs, .vaccinations, .treatments, .measures, .agenda, .practitioners]
         if let first = folder.categories.first(where: { !$0.files.isEmpty && !CategoryStyle.isLabFolder($0.name) }) {
             items.append(.category(first.name))
         }

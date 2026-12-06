@@ -28,6 +28,7 @@ struct RootView: View {
     @State private var openError: String?
 
     struct Session {
+        let id = UUID()
         var folder: MedicalFolder
         var container: ModelContainer
     }
@@ -38,6 +39,7 @@ struct RootView: View {
                 MainView(onChangeFolder: chooseFolder)
                     .environment(session.folder)
                     .modelContainer(session.container)
+                    .id(session.id)
             } else if let openError {
                 ContentUnavailableView {
                     Label("Impossible d'ouvrir les données", systemImage: "exclamationmark.triangle.fill")

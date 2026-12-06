@@ -164,12 +164,12 @@ final class AnalysisQueue {
     /// Retire les analyses des fichiers qui n'existent plus.
     /// Sans effet si le dossier est illisible ou vide (disque absent, iCloud non synchronisé…).
     func pruneMissing(folder: MedicalFolder, context: ModelContext) {
+        defer { refreshPending(folder: folder, context: context) }
         guard folder.lastError == nil else { return }
         let analyses = (try? context.fetch(FetchDescriptor<DocumentAnalysis>())) ?? []
         guard !folder.allFiles.isEmpty || analyses.isEmpty else { return }
         let present = Set(folder.allFiles.map { folder.relativePath(of: $0) })
         for a in analyses where !present.contains(a.relativePath) { context.delete(a) }
         save(context)
-        refreshPending(folder: folder, context: context)
     }
 }

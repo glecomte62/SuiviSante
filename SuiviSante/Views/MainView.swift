@@ -91,12 +91,15 @@ struct MainView: View {
         }
         .onChange(of: folder.allFiles) { old, new in
             queue.pruneMissing(folder: folder, context: context)
-            queue.refreshPending(folder: folder, context: context)
+            // Changement de dossier : tout paraît « ajouté », on n'analyse rien automatiquement.
+            let rootPath = folder.root.standardizedFileURL.path
+            guard !old.isEmpty, old.contains(where: { $0.standardizedFileURL.path.hasPrefix(rootPath) }) else { return }
             guard AppSettings.autoAnalyzeNewDocuments else { return }
             let added = Set(new).subtracting(old)
             let toAnalyze = queue.pendingURLs.filter { added.contains($0) }
             queue.start(toAnalyze, folder: folder, context: context)
         }
+        .onDisappear { queue.stop() }
         .task { queue.refreshPending(folder: folder, context: context) }
         #if DEBUG
         .task { await SnapshotRunner.run(folder: folder, context: context) { selection = $0 } }
