@@ -60,4 +60,14 @@ enum AppSettings {
         get { Set(UserDefaults.standard.stringArray(forKey: scannedKey) ?? []) }
         set { UserDefaults.standard.set(Array(newValue).sorted(), forKey: scannedKey) }
     }
+
+    // MARK: - Analyse des documents
+
+    private static let autoAnalyzeKey = "autoAnalyzeNewDocuments"
+
+    /// Analyser automatiquement les documents ajoutés au dossier (activé par défaut).
+    static var autoAnalyzeNewDocuments: Bool {
+        get { UserDefaults.standard.object(forKey: autoAnalyzeKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: autoAnalyzeKey) }
+    }
 }
