@@ -44,4 +44,51 @@ final class RuleBasedAnalyzerTests: XCTestCase {
         XCTAssertEqual(doc.events.first?.kind, .other)
         XCTAssertNil(doc.events.first?.date)
     }
+
+    private func run(_ text: String, category: String = "DIVERS") -> ExtractedDocument {
+        RuleBasedAnalyzer.analyze(text: text, fileName: "x.pdf", category: category)
+    }
+
+    func testPhoneValidation() {
+        XCTAssertNil(run("Dr Paul Exemple\nBruxelles le 05/03/2024").author?.phone.nilIfEmpty)
+        XCTAssertNil(run("Dr Paul Exemple\nIBAN BE68 5390 0754 7034").author?.phone.nilIfEmpty)
+        XCTAssertNil(run("Dr Paul Exemple\nBCE 0123.456.789").author?.phone.nilIfEmpty)
+        XCTAssertEqual(run("Dr Paul Exemple\nTél 0475 12 34 56").author?.phone, "0475 12 34 56")
+        XCTAssertEqual(run("Dr Paul Exemple\nFax 02 123 45 67\nTél 02 765 43 21").author?.phone, "02 765 43 21")
+    }
+
+    func testAuthorSelection() {
+        XCTAssertEqual(run("Cher Docteur Paul Exemple,\nbla\nDocteur Anne Modèle").author?.name, "Anne Modèle")
+        XCTAssertEqual(run("Prof. Dr Jeanne Fictive").author?.name, "Jeanne Fictive")
+        XCTAssertEqual(run("Dr J. Exemple").author?.name, "J. Exemple")
+        XCTAssertEqual(run("Dr Marie de Fictif").author?.name, "Marie de Fictif")
+        XCTAssertEqual(run("Dr Paul Exemple Cardiologue").author?.name, "Paul Exemple")
+        XCTAssertEqual(run("DOCTEUR PAUL EXEMPLE").author?.name, "PAUL EXEMPLE")
+        XCTAssertEqual(run("Adressé par le Dr Luc Autre\nDr Anne Modèle").author?.name, "Anne Modèle")
+    }
+
+    func testKeywordsWholeWordsAndTiers() {
+        XCTAssertNotEqual(run("Le patient confirme son rendez-vous.").kind, .examResult)
+        XCTAssertNotEqual(run("Service des urgences\nCompte rendu de consultation").kind, .emergency)
+        let long = "Consultation de suivi. " + String(repeating: "Texte neutre. ", count: 40) + "hospitalisation en 2019"
+        XCTAssertEqual(run(long).kind, .consultationReport)
+    }
+
+    func testCategoryBeatsWeakKeywords() {
+        XCTAssertEqual(run("Consultation aux urgences", category: "URGENCES").kind, .emergency)
+    }
+
+    func testSpecialtyNearAuthor() {
+        let doc = run("Dr Paul Exemple, cardiologue", category: "DERMATOLOGUE")
+        XCTAssertEqual(doc.author?.specialty, "Cardiologue")
+    }
+
+    func testBirthDateIgnored() {
+        let doc = run("Patient né le 12/03/1960\nBruxelles, le 05/04/2024")
+        XCTAssertEqual(doc.date, PartialDate(year: 2024, month: 4, day: 5))
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
 }
