@@ -23,6 +23,13 @@ enum ProposalMatcher {
         var catalog: MedicineCatalog?
     }
 
+    /// Heure par défaut d'un rendez-vous proposé à partir d'une date sans heure.
+    static let appointmentHour = 9
+    /// Au-delà de ce nombre de jours après sa date, une ordonnance sans durée est considérée comme terminée.
+    static let historyThreshold = 60
+
+    private static var calendar: Calendar { PartialDate.calendar }
+
     private static func blank(_ s: String) -> Bool { TextNormalizer.key(s).isEmpty }
 
     static func proposals(for doc: ExtractedDocument, category: String, existing: Existing,
@@ -46,8 +53,16 @@ enum ProposalMatcher {
             let title = catKey.contains("vaccin") ? "Vaccination" : "Prise de sang"
             events = [ExtractedEvent(kind: kind, date: doc.date, title: title)]
         }
+        var emitted: [ExtractedEvent] = []
         for e in events {
-            guard !existing.events.contains(where: { matchesExisting(e, $0) }) else { continue }
+            if limited {
+                // Dossiers analyses / vaccins : seul un événement de même type et de date identique bloque.
+                guard !existing.events.contains(where: { $0.kind == e.kind && $0.date == e.date }) else { continue }
+            } else {
+                guard !existing.events.contains(where: { matchesExisting(e, $0) }) else { continue }
+            }
+            guard !emitted.contains(where: { ExtractionMerger.sameEvent(e, $0) }) else { continue }
+            emitted.append(e)
             // Événement du document lui-même (même date) : résumé et auteur ; antécédent cité : ni l'un ni l'autre.
             let isDocumentEvent = limited || (doc.date != nil && e.date == doc.date)
             let draft = EventDraft(kind: e.kind, date: e.date, title: e.title,
@@ -58,16 +73,24 @@ enum ProposalMatcher {
         if limited { return out }
 
         // Allergies
-        let knownAllergies = Set(existing.allergies.map(TextNormalizer.key))
-        for a in doc.allergies where !blank(a) && !knownAllergies.contains(TextNormalizer.key(a)) {
+        var knownAllergies = Set(existing.allergies.map(TextNormalizer.key))
+        for a in doc.allergies where !blank(a) {
+            guard knownAllergies.insert(TextNormalizer.key(a)).inserted else { continue }
             out.append(Proposal(item: .event(EventDraft(kind: .allergy, date: nil, title: a, summary: "",
                                                         practitionerRef: nil))))
         }
 
         // Traitements
         let ongoing = Set(existing.ongoingTreatments.map(TextNormalizer.key))
-        for m in doc.medications where !blank(m.name) && !ongoing.contains(TextNormalizer.key(m.name)) {
+        var seenMedications = Set<String>()
+        for m in doc.medications where !blank(m.name) {
+            let nameKey = TextNormalizer.key(m.name)
+            guard !ongoing.contains(nameKey), seenMedications.insert(nameKey).inserted else { continue }
             let entry = existing.catalog?.exactMatch(name: m.name) ?? fallbackEntry(m.name, in: existing.catalog)
+            if let entry {
+                let entryKey = TextNormalizer.key(entry.name)
+                guard !ongoing.contains(entryKey), seenMedications.insert(entryKey).inserted else { continue }
+            }
             var t = TreatmentDraft(name: entry?.name ?? m.name, start: docDate)
             t.dosage = m.dosage.isEmpty ? (entry?.dosageText ?? "") : m.dosage
             t.frequency = m.posology
@@ -75,18 +98,33 @@ enum ProposalMatcher {
             t.medicineCode = entry?.code
             t.activeSubstances = entry?.substances.map(\.name).joined(separator: ", ") ?? ""
             t.practitionerRef = authorRef
-            out.append(Proposal(item: .treatment(t)))
+            var selected = true
+            if let d = t.durationDays {
+                if let end = calendar.date(byAdding: .day, value: d, to: docDate), end < now { selected = false }
+            } else if let limit = calendar.date(byAdding: .day, value: -historyThreshold, to: now), docDate < limit {
+                // Ancienne ordonnance : traitement considéré comme terminé à la date du document,
+                // pour qu'il n'apparaisse jamais comme en cours.
+                t.durationDays = 0
+                selected = false
+            }
+            out.append(Proposal(selected: selected, item: .treatment(t)))
         }
 
         // Suivis
+        var seenFollowUps = Set<String>()
         for f in doc.followUps where !blank(f.reason) {
             if let exact = f.date?.exactDate {
-                let at = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: exact) ?? exact
-                out.append(Proposal(item: .appointment(AppointmentDraft(reason: f.reason, date: at, practitionerRef: authorRef))))
-            } else if let n = f.afterDays, let due = Calendar.current.date(byAdding: .day, value: n, to: docDate) {
-                out.append(Proposal(item: .reminder(ReminderDraft(title: f.reason, due: due, practitionerRef: authorRef))))
-            } else if let d = f.date {
-                out.append(Proposal(item: .reminder(ReminderDraft(title: f.reason, due: d.sortDate, practitionerRef: authorRef))))
+                let at = calendar.date(bySettingHour: appointmentHour, minute: 0, second: 0, of: exact) ?? exact
+                guard seenFollowUps.insert("\(TextNormalizer.key(f.reason))|\(at.timeIntervalSince1970)").inserted else { continue }
+                out.append(Proposal(selected: at >= now,
+                                    item: .appointment(AppointmentDraft(reason: f.reason, date: at, practitionerRef: authorRef))))
+            } else {
+                let due: Date?
+                if let n = f.afterDays { due = calendar.date(byAdding: .day, value: n, to: docDate) } else { due = f.date?.sortDate }
+                guard let due,
+                      seenFollowUps.insert("\(TextNormalizer.key(f.reason))|\(due.timeIntervalSince1970)").inserted else { continue }
+                out.append(Proposal(selected: due >= now,
+                                    item: .reminder(ReminderDraft(title: f.reason, due: due, practitionerRef: authorRef))))
             }
         }
         return out
@@ -102,7 +140,10 @@ enum ProposalMatcher {
 
     private static func practitionerProposal(_ a: ExtractedPractitioner, ref: PractitionerRef,
                                              existing: [PractitionerSnapshot]) -> Proposal {
-        guard let match = existing.first(where: { ExtractionMerger.samePractitioner($0.name, a.name) }) else {
+        let candidates = existing.filter { ExtractionMerger.samePractitioner($0.name, a.name) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let key = ExtractionMerger.practitionerKey(a.name)
+        guard let match = candidates.first(where: { ExtractionMerger.practitionerKey($0.name) == key }) ?? candidates.first else {
             return Proposal(item: .practitioner(PractitionerDraft(ref: ref, name: a.name, specialty: a.specialty,
                                                                   address: a.address, phone: a.phone, email: a.email)))
         }
@@ -119,7 +160,7 @@ enum ProposalMatcher {
         ExtractionMerger.sameEvent(e, ExtractedEvent(kind: s.kind, date: s.date, title: s.title))
     }
 
-    private static let durationRegex = try! NSRegularExpression(pattern: #"([0-9]+)\s*(jours?|j\b|semaines?|sem\b|mois)"#)
+    private static let durationRegex = try! NSRegularExpression(pattern: #"([0-9]+)\s*(jours?|j\b|semaines?|sem\b|mois|ans?\b)"#)
 
     /// « 10 jours » → 10, « 2 semaines » → 14, « 3 mois » → 90.
     static func days(in text: String) -> Int? {
@@ -127,9 +168,11 @@ enum ProposalMatcher {
         let ns = t as NSString
         guard let m = durationRegex.firstMatch(in: t, range: NSRange(location: 0, length: ns.length)),
               let n = Int(ns.substring(with: m.range(at: 1))) else { return nil }
+        guard n <= 3650 else { return nil }
         let unit = ns.substring(with: m.range(at: 2))
         if unit.hasPrefix("sem") { return n * 7 }
         if unit.hasPrefix("mois") { return n * 30 }
+        if unit.hasPrefix("an") { return n * 365 }
         return n
     }
 }
