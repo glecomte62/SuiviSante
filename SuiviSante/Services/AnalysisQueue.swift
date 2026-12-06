@@ -72,7 +72,7 @@ final class AnalysisQueue {
                 self.current = url
                 self.currentName = url.lastPathComponent
                 await self.analyzeOne(url, folder: folder, context: context, catalog: catalog)
-                self.current = nil
+                if self.current == url { self.current = nil }
                 if Task.isCancelled { break }
                 self.done += 1
                 self.refreshPending(folder: folder, context: context)
