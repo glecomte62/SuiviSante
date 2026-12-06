@@ -110,4 +110,57 @@ final class EventCorrectionTests: XCTestCase {
         XCTAssertEqual(back.replacesEventID, e.persistentModelID)
         XCTAssertEqual(back.previousDate, PartialDate(year: 2005))
     }
+
+    private func detected(_ title: String, year: Int) throws -> HealthEvent {
+        let e = HealthEvent(kind: .consultation, date: PartialDate(year: year), title: title)
+        e.origin = HealthEvent.detectedOrigin
+        e.documentPath = path
+        context.insert(e)
+        try context.save()
+        return e
+    }
+
+    private func two(_ x: Int, _ y: Int) -> ExtractedDocument {
+        var d = ExtractedDocument()
+        d.kind = .letter
+        d.events = [ExtractedEvent(kind: .consultation, date: PartialDate(year: x), title: "Consultation de contrôle"),
+                    ExtractedEvent(kind: .consultation, date: PartialDate(year: y), title: "Consultation pré-opératoire")]
+        return d
+    }
+
+    func testOnlyTheChangedSiblingIsCorrected() throws {
+        let x = try detected("Consultation de contrôle", year: 2001)
+        let y = try detected("Consultation pré-opératoire", year: 2002)
+        let p = ProposalMatcher.proposals(for: two(2001, 2003), category: "CHIRURGIE", existing: snapshot(), now: now)
+        let events = eventDrafts(p)
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events[0].1.replacesEventID, y.persistentModelID)
+        XCTAssertEqual(events[0].1.previousDate, PartialDate(year: 2002))
+        let a = DocumentAnalysis(relativePath: path, fingerprint: "1", engine: .rules)
+        a.proposals = p
+        context.insert(a)
+        try ProposalApplier.apply(a, in: context)
+        XCTAssertEqual(x.partialDate, PartialDate(year: 2001))
+        XCTAssertEqual(y.partialDate, PartialDate(year: 2003))
+        XCTAssertEqual(try context.fetch(FetchDescriptor<HealthEvent>()).count, 2)
+    }
+
+    func testAmbiguousCandidatesGiveNewEvent() throws {
+        _ = try detected("Consultation de contrôle", year: 2001)
+        _ = try detected("Consultation de contrôle", year: 2002)
+        var d = ExtractedDocument()
+        d.kind = .letter
+        d.events = [ExtractedEvent(kind: .consultation, date: PartialDate(year: 2007), title: "Consultation de contrôle")]
+        let events = eventDrafts(ProposalMatcher.proposals(for: d, category: "CHIRURGIE", existing: snapshot(), now: now))
+        XCTAssertEqual(events.count, 1)
+        XCTAssertNil(events[0].1.replacesEventID)
+    }
+
+    func testEditingDetectedEventMakesItManual() throws {
+        let e = try detected("Consultation de contrôle", year: 2001)
+        e.applyEdit(kind: .consultation, title: "Consultation de contrôle", date: PartialDate(year: 2001))
+        XCTAssertTrue(e.isDetected)
+        e.applyEdit(kind: .consultation, title: "Consultation de contrôle", date: PartialDate(year: 2004))
+        XCTAssertFalse(e.isDetected)
+    }
 }

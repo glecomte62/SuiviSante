@@ -15,7 +15,9 @@ final class AnalysisQueue {
     /// Documents à analyser, mis en cache pour l'interface (voir `refreshPending`).
     private(set) var pendingURLs: [URL] = []
 
-    @ObservationIgnored private var waiting: [URL] = []
+    @ObservationIgnored private var waiting: [URL] = [] { didSet { waitingURLs = Set(waiting) } }
+    /// Copie observée de la file d'attente, pour rafraîchir l'interface.
+    private(set) var waitingURLs: Set<URL> = []
     @ObservationIgnored private var task: Task<Void, Never>?
     /// Dernière tâche lancée, même arrêtée : `waitUntilIdle` attend sa fin réelle.
     @ObservationIgnored private var lastTask: Task<Void, Never>?
@@ -84,7 +86,7 @@ final class AnalysisQueue {
     }
 
     /// Vrai si le document attend son tour dans la file.
-    func isWaiting(_ url: URL) -> Bool { waiting.contains(url) }
+    func isWaiting(_ url: URL) -> Bool { waitingURLs.contains(url) }
 
     func stop() {
         task?.cancel()

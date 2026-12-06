@@ -70,6 +70,16 @@ enum ProposalMatcher {
         }
         var emitted: [ExtractedEvent] = []
         var corrected = Set<PersistentIdentifier>()
+        // Événements détectés de ce document qu'un événement extrait retrouve tels quels : jamais corrigés.
+        let docEvents = existing.documentPath.map { path in
+            existing.events.filter { $0.isDetected && $0.documentPath == path && $0.id != nil }
+        } ?? []
+        let unchanged = Set(docEvents.compactMap { s -> PersistentIdentifier? in
+            let hit = events.contains { e in
+                limited ? (s.kind == e.kind && s.date != nil && e.date != nil && s.date == e.date) : matchesExisting(e, s)
+            }
+            return hit ? s.id : nil
+        })
         for e in events {
             var replaced: EventSnapshot?
             if limited {
@@ -78,17 +88,20 @@ enum ProposalMatcher {
             } else {
                 guard !existing.events.contains(where: { matchesExisting(e, $0) }) else { continue }
             }
-            // Événement déjà détecté dans ce même document, mais à une autre date : correction.
-            if let path = existing.documentPath {
-                replaced = existing.events.first { s in
-                    guard s.isDetected, s.documentPath == path, let id = s.id, !corrected.contains(id),
-                          s.kind == e.kind else { return false }
-                    // Dates volontairement ignorées : seul l'intitulé identifie l'événement à corriger.
-                    return ExtractionMerger.sameEvent(ExtractedEvent(kind: e.kind, date: nil, title: e.title),
-                                                      ExtractedEvent(kind: s.kind, date: nil, title: s.title))
-                        || (limited && s.date != e.date)
-                }
-                if let id = replaced?.id { corrected.insert(id) }
+            // Événement déjà détecté dans ce même document, mais à une autre date : correction, seulement
+            // si un seul candidat non retrouvé a exactement le même intitulé et le même type.
+            let key = TextNormalizer.key(e.title)
+            // Dossiers analyses / vaccins : intitulé générique, donc accepté sans comparaison seulement s'il
+            // n'y a qu'un événement existant et qu'un événement extrait de ce type.
+            let loneKind = limited && docEvents.filter { $0.kind == e.kind }.count == 1
+                && events.filter { $0.kind == e.kind }.count == 1
+            let candidates = docEvents.filter { s in
+                guard let id = s.id, !unchanged.contains(id), !corrected.contains(id), s.kind == e.kind else { return false }
+                return loneKind || TextNormalizer.key(s.title) == key
+            }
+            if candidates.count == 1, let c = candidates.first {
+                replaced = c
+                if let id = c.id { corrected.insert(id) }
             }
             guard !emitted.contains(where: { ExtractionMerger.sameEvent(e, $0) }) else { continue }
             emitted.append(e)

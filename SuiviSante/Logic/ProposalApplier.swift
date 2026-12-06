@@ -73,7 +73,7 @@ enum ProposalApplier {
             case .event(let d):
                 if let id = d.replacesEventID,
                    let old = try context.fetch(FetchDescriptor<HealthEvent>(predicate: #Predicate { $0.persistentModelID == id })).first,
-                   old.isDetected {
+                   old.isDetected, old.documentPath == path {
                     old.kind = d.kind
                     old.partialDate = d.date
                     old.title = d.title

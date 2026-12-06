@@ -77,11 +77,22 @@ struct HealthEventEditor: View {
 
     private func save() {
         let e = event ?? { let n = HealthEvent(kind: kind, date: nil, title: title); context.insert(n); return n }()
-        e.kind = kind
-        e.title = title
+        e.applyEdit(kind: kind, title: title, date: date)
         e.summary = summary
-        e.partialDate = date
         e.practitioner = practitioner
         try? context.save()
+    }
+}
+
+extension HealthEvent {
+    /// Modification par l'utilisateur. Changer le type, l'intitulé ou la date d'un événement détecté en fait
+    /// un événement manuel : une réanalyse du document ne l'écrasera plus et le badge « détecté » disparaît.
+    func applyEdit(kind newKind: HealthEventKind, title newTitle: String, date newDate: PartialDate?) {
+        if isDetected, newKind != kind || newTitle != title || newDate != partialDate {
+            origin = HealthEvent.manualOrigin
+        }
+        kind = newKind
+        title = newTitle
+        partialDate = newDate
     }
 }
