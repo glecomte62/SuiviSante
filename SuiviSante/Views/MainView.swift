@@ -2,12 +2,14 @@ import SwiftData
 import SwiftUI
 
 enum SidebarItem: Hashable {
-    case dashboard, labs, vaccinations, treatments, measures, agenda, practitioners
+    case dashboard, history, review, labs, vaccinations, treatments, measures, agenda, practitioners
     case category(String)
 
     var title: String {
         switch self {
         case .dashboard: "Tableau de bord"
+        case .history: "Historique médical"
+        case .review: "À vérifier"
         case .labs: "Analyses"
         case .vaccinations: "Vaccinations"
         case .treatments: "Traitements"
@@ -21,6 +23,8 @@ enum SidebarItem: Hashable {
     var symbol: String {
         switch self {
         case .dashboard: "square.grid.2x2.fill"
+        case .history: "clock.arrow.circlepath"
+        case .review: "tray.full.fill"
         case .labs: "chart.xyaxis.line"
         case .vaccinations: "syringe.fill"
         case .treatments: "pills.fill"
@@ -34,6 +38,8 @@ enum SidebarItem: Hashable {
     var color: Color {
         switch self {
         case .dashboard: .blue
+        case .history: .brown
+        case .review: .mint
         case .labs: .red
         case .vaccinations: .green
         case .treatments: .teal
@@ -51,6 +57,7 @@ struct MainView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.modelContext) private var context
     @State private var selection: SidebarItem? = .dashboard
+    @State private var queue = AnalysisQueue()
 
     var body: some View {
         NavigationSplitView {
@@ -59,6 +66,8 @@ struct MainView: View {
         } detail: {
             switch selection ?? .dashboard {
             case .dashboard: DashboardView(selection: $selection)
+            case .history: HistoryView()
+            case .review: ReviewView()
             case .labs: LabsView()
             case .vaccinations: VaccinationsView()
             case .treatments: TreatmentsView()
@@ -73,9 +82,22 @@ struct MainView: View {
                 }
             }
         }
+        .environment(queue)
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { folder.rescan() }
+            if phase == .active {
+                folder.rescan()
+                queue.refreshPending(folder: folder, context: context)
+            }
         }
+        .onChange(of: folder.allFiles) { old, new in
+            queue.pruneMissing(folder: folder, context: context)
+            queue.refreshPending(folder: folder, context: context)
+            guard AppSettings.autoAnalyzeNewDocuments else { return }
+            let added = Set(new).subtracting(old)
+            let toAnalyze = queue.pendingURLs.filter { added.contains($0) }
+            queue.start(toAnalyze, folder: folder, context: context)
+        }
+        .task { queue.refreshPending(folder: folder, context: context) }
         #if DEBUG
         .task { await SnapshotRunner.run(folder: folder, context: context) { selection = $0 } }
         #endif
@@ -90,14 +112,16 @@ struct SidebarView: View {
     @State private var showNewCategory = false
     @State private var styleEditing: String?
     @State private var errorMessage: String?
+    @Query(filter: #Predicate<DocumentAnalysis> { $0.stateRaw == "pending" }) private var pendingAnalyses: [DocumentAnalysis]
 
-    private let mainItems: [SidebarItem] = [.dashboard, .labs, .vaccinations, .treatments, .measures, .agenda, .practitioners]
+    private let mainItems: [SidebarItem] = [.dashboard, .history, .review, .labs, .vaccinations, .treatments, .measures, .agenda, .practitioners]
 
     var body: some View {
         List(selection: $selection) {
             Section("Santé") {
                 ForEach(mainItems, id: \.self) { item in
                     Label { Text(item.title) } icon: { ReliefIcon(item.symbol, color: item.color, size: 22) }
+                        .badge(item == .review ? pendingAnalyses.count : 0)
                         .tag(item)
                         .padding(.vertical, 2)
                 }

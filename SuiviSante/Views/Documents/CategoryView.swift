@@ -26,6 +26,8 @@ func documentItems(_ urls: [URL], folder: MedicalFolder, infos: [DocumentInfo]) 
 struct CategoryView: View {
     var category: FolderCategory
     @Environment(MedicalFolder.self) private var folder
+    @Environment(AnalysisQueue.self) private var queue
+    @Environment(\.modelContext) private var context
     @Query private var infos: [DocumentInfo]
     @State private var selection: URL?
     @State private var search = ""
@@ -55,6 +57,9 @@ struct CategoryView: View {
                         .contextMenu {
                             Button("Ouvrir") { NSWorkspace.shared.open(item.url) }
                             Button("Afficher dans le Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
+                            if DocumentReader.isSupported(item.url) {
+                                Button("Analyser / réanalyser") { queue.start([item.url], folder: folder, context: context) }
+                            }
                         }
                 }
                 .overlay {

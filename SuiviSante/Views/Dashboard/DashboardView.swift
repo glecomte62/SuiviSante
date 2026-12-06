@@ -9,6 +9,8 @@ struct DashboardView: View {
     @Query(sort: \LabReport.date, order: .reverse) private var reports: [LabReport]
     @Query(sort: \Treatment.start, order: .reverse) private var treatments: [Treatment]
     @Query private var infos: [DocumentInfo]
+    @Query private var events: [HealthEvent]
+    @Query(filter: #Predicate<DocumentAnalysis> { $0.stateRaw == "pending" }) private var pendingAnalyses: [DocumentAnalysis]
     @Query private var vaccinations: [Vaccination]
     @Query(sort: \LabMarker.name) private var markers: [LabMarker]
 
@@ -28,6 +30,19 @@ struct DashboardView: View {
                 PageHeader(title: "Bonjour 👋", subtitle: Date().formatted(date: .complete, time: .omitted),
                            symbol: "heart.text.square.fill", color: .red)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: 18, alignment: .top)], spacing: 18) {
+                    Card(title: "Historique médical", symbol: "clock.arrow.circlepath", color: .brown) {
+                        let dated = events.compactMap { e in e.partialDate.map { (e, $0) } }.filter { $0.0.kind != .allergy }
+                        let recent = dated.sorted { $0.1 > $1.1 }.prefix(3)
+                        if recent.isEmpty { Text("Aucun événement enregistré.").foregroundStyle(.secondary) }
+                        ForEach(Array(recent), id: \.0.persistentModelID) { e, d in
+                            Label("\(d.display) — \(e.title)", systemImage: e.kind.symbol)
+                        }
+                        if !pendingAnalyses.isEmpty {
+                            Label("\(pendingAnalyses.count) document(s) à vérifier", systemImage: "tray.full.fill").foregroundStyle(.orange)
+                            link("À vérifier", .review)
+                        }
+                        link("Historique", .history)
+                    }
                     Card(title: "Prochains rendez-vous", symbol: "calendar", color: .purple) {
                         if upcoming.isEmpty { Text("Aucun rendez-vous prévu.").foregroundStyle(.secondary) }
                         ForEach(Array(upcoming)) { a in

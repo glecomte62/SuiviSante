@@ -50,10 +50,19 @@ private struct PractitionerDetail: View {
     @Environment(MedicalFolder.self) private var folder
     @Query(sort: \Appointment.date, order: .reverse) private var appointments: [Appointment]
     @Query private var infos: [DocumentInfo]
+    @Query private var events: [HealthEvent]
 
     var body: some View {
         let p = practitioner
         let pAppointments = appointments.filter { $0.practitioner == p }
+        let pEvents = events.filter { $0.practitioner == p }.sorted { a, b in
+            switch (a.partialDate, b.partialDate) {
+            case let (x?, y?): x != y ? x > y : a.title > b.title
+            case (_?, nil): true
+            case (nil, _?): false
+            case (nil, nil): a.title > b.title
+            }
+        }
         let docs = infos.filter { $0.practitioner == p }
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -84,6 +93,12 @@ private struct PractitionerDetail: View {
                             Text(Fmt.dayTime(a.date))
                             Text(a.reason).foregroundStyle(.secondary)
                         }
+                    }
+                }
+                Card(title: "Événements", symbol: "clock.arrow.circlepath", color: .brown) {
+                    if pEvents.isEmpty { Text("Aucun événement.").foregroundStyle(.secondary) }
+                    ForEach(pEvents) { e in
+                        Label("\(e.partialDate?.display ?? "Date à compléter") — \(e.title)", systemImage: e.kind.symbol)
                     }
                 }
                 Card(title: "Documents", symbol: "doc.fill", color: .blue) {

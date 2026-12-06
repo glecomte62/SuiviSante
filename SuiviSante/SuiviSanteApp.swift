@@ -13,7 +13,10 @@ struct SuiviSanteApp: App {
         .windowToolbarStyle(.unified)
 
         Settings {
-            MedicineCatalogPanel()
+            TabView {
+                MedicineCatalogPanel().tabItem { Label("Médicaments", systemImage: "pills.fill") }
+                AnalysisSettingsPanel().tabItem { Label("Analyse des documents", systemImage: "sparkles") }
+            }
         }
     }
 }
